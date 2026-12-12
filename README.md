@@ -47,6 +47,8 @@ node dist/cli.js resume <session_id>
 
 Windows 上，如果终端尚未继承新设置的密钥变量，BigCode 会在仅使用默认 `~/.bigcode/models.json` 时，读取对应的 Windows 用户级变量。当前进程中显式设置的值优先，空值会阻止回退。项目提供了非空 `models.json` 或使用自定义配置目录时，请在启动终端中设置变量。
 
+Windows 版启动时会将系统信任的根证书加入 BigCode 进程的 Node.js 默认证书列表，兼容本机安全软件或企业代理的 HTTPS 检查。仍会校验证书链和主机名。若要保留 Node.js 原有的信任设置，启动前在 PowerShell 中执行 `$env:NODE_USE_SYSTEM_CA = '0'`。
+
 开发时可使用 `pnpm dev`。运行 `npm install -g .` 可将构建好的入口注册为 `bigcode`。不带参数时启动 REPL。可输入 `/help`、`/status`、`/plan`、`/permission`、`/session`、`/compact`、`/skill`、`/memory`、`/mcp`、`/worktree` 和 `/exit`。按 Tab 补全命令或技能，用上下方向键浏览项目历史。Esc 或 Ctrl+C 可取消正在进行的请求。Grep 搜索的匹配阶段限时 30 秒，搜索普通文本可以使用 `regex: false`。
 
 - `/plan open` 在交互终端里通过 `VISUAL` 或 `EDITOR` 打开计划文件。`/permission default` 可手动返回默认权限模式。

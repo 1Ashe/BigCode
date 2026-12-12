@@ -4,6 +4,7 @@ import { createInterface } from "node:readline/promises";
 import { stdin, stdout, stderr } from "node:process";
 import { loadConfig, modes, type Mode } from "./config.js";
 import { doctor } from "./doctor.js";
+import { configureTls } from "./tls.js";
 import { openPlan } from "./editor.js";
 import { sessions } from "./history.js";
 import { memory } from "./context.js";
@@ -200,6 +201,7 @@ async function slash(s: Session, line: string) {
 async function main() {
   if (!["repl", "run", "resume", "doctor"].includes(command)) throw Error("Unknown command " + command);
   if (json && command !== "run") throw Error("--event-stream requires run");
+  configureTls();
   const config = loadConfig(opts.cwd);
   if (command === "doctor") return doctor(config, opts.model, opts.probe, opts.timeout);
   if (command === "resume" && !arg) {
