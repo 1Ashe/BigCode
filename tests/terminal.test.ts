@@ -1,3 +1,4 @@
+import { editorArgs } from "../src/editor.js";
 import { expect, it } from "vitest";
 import { fixture } from "./fixture.js";
 import { complete, PromptHistory, safe } from "../src/terminal.js";
@@ -23,4 +24,12 @@ it("keeps legacy prompt_toolkit history and omits secret-looking inputs", () => 
 });
 it("strips terminal controls without erasing Unicode content", () => {
   expect(safe("\x1b[2J中文\r\n\x07")).toBe("[2J中文\n");
+});
+it("opens plan paths as literal arguments with a quoted editor", () => {
+  const editor = String.raw`"C:\Program Files\Editor\app.exe" --wait`;
+  expect(editorArgs(editor, "A & B.md")).toEqual([
+    "C:\\Program Files\\Editor\\app.exe",
+    "--wait",
+    "A & B.md",
+  ]);
 });

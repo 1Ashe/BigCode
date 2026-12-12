@@ -28,6 +28,14 @@ it.each(["openai", "anthropic"])(
       ).toContain("Read");
       expect(JSON.stringify(api.requests[1].body.messages)).toContain("file contents");
       expect(events.find((e) => e.event_type === "tool_completed")).toMatchObject({ is_error: false });
+      expect(events.filter((e) => e.event_type === "status").map((e) => e.status)).toEqual(
+        expect.arrayContaining([
+          "model_request_started",
+          "model_response_completed",
+          "model_tool_call_started",
+          "turn_completed",
+        ]),
+      );
       expect(events.at(-1)).toMatchObject({
         event_type: "turn_completed",
         assistant_text: "答复",

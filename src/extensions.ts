@@ -52,6 +52,7 @@ function load(file: string, docs: Map<string, Document>, alias?: string) {
 export class Extensions {
   skills = new Map<string, Document>();
   agents = new Map<string, Document>();
+  plugins: string[] = [];
   active = new Set<string>();
   dynamic = new Map<string, Tool>();
   hooks: Config["hooks"] = [];
@@ -89,6 +90,7 @@ export class Extensions {
       for (const [key, s] of Object.entries(data.mcpServers)) servers[name + "." + key] = s;
     }
     if (!this.config.settings.enable_verification_agent) agents.delete("Verification");
+    this.plugins = [...plugins.keys()];
     this.skills = skills;
     this.agents = agents;
     this.hooks = hooks;

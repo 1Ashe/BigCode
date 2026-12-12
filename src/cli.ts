@@ -2,15 +2,13 @@
 import { Command, Option } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout, stderr } from "node:process";
-import { loadConfig, modes, selectModel, type Config, type Mode } from "./config.js";
-import { connect } from "./model.js";
+import { loadConfig, modes, type Mode } from "./config.js";
+import { doctor } from "./doctor.js";
+import { openPlan } from "./editor.js";
 import { sessions } from "./history.js";
 import { memory } from "./context.js";
 import { errorText } from "./files.js";
-import { Extensions } from "./extensions.js";
-import { Mcp } from "./mcp.js";
 import { Session, type Event } from "./session.js";
-import { hasSandbox } from "./process.js";
 import { Terminal, StatusLine, safe } from "./terminal.js";
 
 const cli = new Command("bigcode")
@@ -86,54 +84,6 @@ function render(e: Event) {
   )
     stderr.write(safe(JSON.stringify(e.metadata)) + "\n");
 }
-async function doctor(config: Config, ref: string | undefined, probe: boolean, timeout: number) {
-  if (!(timeout > 0 && timeout < 3600)) throw Error("Invalid timeout");
-  const ext = new Extensions(config);
-  console.log(
-    "BigCode 0.2.0 · Node " + process.version + "\nWorkspace " + config.cwd + "\nHome " + config.home,
-  );
-  console.log(
-    "Skills " +
-      ext.skills.size +
-      " · Agents " +
-      ext.agents.size +
-      " · Hooks " +
-      ext.hooks.length +
-      " · MCP " +
-      Object.keys(ext.servers).length,
-  );
-  console.log(
-    "Bash sandbox " +
-      (config.settings.sandbox.enabled ? (hasSandbox ? "available" : "unavailable") : "disabled"),
-  );
-  const errors: string[] = [];
-  try {
-    const selected = selectModel(config, ref),
-      connection = connect(selected);
-    console.log("Model " + selected.ref + " · " + connection.model.api);
-    connection.key();
-    if (probe) await connection.complete("Reply OK.", AbortSignal.timeout(timeout * 1000), 16);
-  } catch (e) {
-    errors.push(errorText(e));
-  }
-  if (probe) {
-    const mcp = new Mcp(ext);
-    try {
-      await mcp.discover(timeout * 1000);
-      errors.push(...mcp.errors);
-    } finally {
-      await mcp.close();
-    }
-  }
-  if (
-    config.settings.sandbox.enabled &&
-    !hasSandbox &&
-    (config.settings.sandbox.fail_if_unavailable || !config.settings.sandbox.allow_unsandboxed_commands)
-  )
-    errors.push("Required sandbox unavailable");
-  if (errors.length) throw Error(errors.join("\n"));
-  console.log(probe ? "Checks passed" : "Configuration OK (probes skipped)");
-}
 async function slash(s: Session, line: string) {
   const [token, ...args] = line.slice(1).trim().split(/\s+/);
   const [action, name, base] = args;
@@ -188,9 +138,11 @@ async function slash(s: Session, line: string) {
       );
       break;
     case "plan": {
-      print(s.planning.enter());
-      if (action && action !== "open") await s.turn(args.join(" "));
-      else print(s.planning.show());
+      const entering = s.policy.mode !== "plan";
+      const path = s.planning.enter();
+      if (action === "open") print(openPlan(path));
+      else if (action) await s.turn(args.join(" "));
+      else print(entering ? path : s.planning.show() || path);
       break;
     }
     case "compact":

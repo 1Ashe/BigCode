@@ -235,6 +235,10 @@ export class Session {
       ),
     ];
     const messages = opts.resume ? replay(config.state, opts.resume, this.connection) : [];
+    if (snapshot && snapshot.updated_at > 0 && Date.now() / 1000 - snapshot.updated_at > 86400)
+      this.supervisor.notices.push(
+        "Resuming after more than 24 hours. Re-read workspace files before relying on previous contents.",
+      );
     if (snapshot && snapshot.version !== 3) this.history.replace(messages);
     this.agent = new Agent({
       sessionId: this.id,
@@ -389,6 +393,14 @@ export class Session {
     switch (e.type) {
       case "message_update": {
         const part = e.assistantMessageEvent;
+        if (part.type === "toolcall_start") {
+          const call = part.partial.content[part.contentIndex];
+          if (call?.type === "toolCall")
+            this.emit("status", {
+              status: "model_tool_call_started",
+              metadata: { tool_use_id: call.id, tool_name: call.name },
+            });
+        }
         if (part.type === "text_delta") this.emit("stream", { text: part.delta });
         break;
       }
@@ -524,6 +536,22 @@ export class Session {
         this.last = this.planning.show();
         this.emit("stream", { text: this.last });
       }
+      if (this.stop === "max_steps")
+        this.emit("status", { status: "turn_max_steps", metadata: { max_steps: this.maxSteps } });
+      else if (this.stop === "unknown_tool_limit")
+        this.emit("error", {
+          message: "Stopping turn after 3 consecutive unknown tool calls.",
+          metadata: { limit: 3, consecutive_unknown_tools: this.unknown },
+          tool_name: null,
+          tool_use_id: null,
+        });
+      else if (this.stop === "cancelled")
+        this.emit("error", { message: "Operation cancelled", tool_name: null, tool_use_id: null });
+      else
+        this.emit("status", {
+          status: "turn_completed",
+          metadata: { stop_reason: this.stop, provider_stop_reason: this.providerStop },
+        });
       this.emit("turn_completed", {
         assistant_text: this.last,
         stop_reason: this.stop,
