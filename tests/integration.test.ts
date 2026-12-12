@@ -9,12 +9,17 @@ it("discovers and invokes an MCP tool over stdio, then disconnects", async () =>
   const api = await endpoint("openai", (_, n) =>
     n === 0
       ? { name: "Tool_Search", args: { query: "select:mcp__test__echo" } }
-      : n > 1
-        ? "done"
-        : { name: "mcp__test__echo", args: { text: "ok" } },
+      : n === 3 || n === 5
+        ? { name: "WebSearch", args: { query: "search terms" } }
+        : n > 1
+          ? "done"
+          : { name: "mcp__test__echo", args: { text: "ok" } },
   );
   try {
-    const { config, dir } = fixture(api.url, "openai", { permissions: { allow: ["mcp__test__echo"] } });
+    const { config, dir } = fixture(api.url, "openai", {
+      web_search: { mcp_tool: "mcp__test__echo", query_parameter: "text" },
+      permissions: { allow: ["WebSearch", "mcp__test__echo"] },
+    });
     const child = join(dir, "stub.cjs");
     writeFileSync(
       child,
@@ -22,7 +27,11 @@ it("discovers and invokes an MCP tool over stdio, then disconnects", async () =>
         'const input=require("readline").createInterface({input:process.stdin});',
         'input.on("line",line=>{',
         " const {id,method,params}=JSON.parse(line); if(id==null)return;",
-        ' const replies={initialize:{protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:"mock",version:"1.0.0"}},',
+        ' const replies={initialize:{protocolVersion:params.protocolVersion,capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:"mock",version:"1.0.0"}},',
+        ' "resources/list":{resources:[{name:"input",uri:"demo://input"}]},',
+        ' "resources/read":{contents:[{uri:"demo://input",text:"resource result"}]},',
+        ' "prompts/list":{prompts:[{name:"review"}]},',
+        ' "prompts/get":{messages:[{role:"user",content:{type:"text",text:"prompt result"}}]},',
         ' "tools/list":{tools:[{name:"echo",inputSchema:{type:"object",properties:{text:{type:"string"}},required:["text"]}}]},',
         ' "tools/call":{content:[{type:"text",text:"echo "+params.arguments?.text}]}};',
         ' console.log(JSON.stringify({jsonrpc:"2.0",id,result:replies[method]}));',
@@ -35,10 +44,21 @@ it("discovers and invokes an MCP tool over stdio, then disconnects", async () =>
       await s.start();
       expect(s.mcp.errors).toEqual([]);
       expect(s.tools.map((t) => t.name)).toContain("mcp__test__echo");
+      expect(s.mcp.resources[0].uri).toBe("demo://input");
+      expect(s.mcp.prompts[0].name).toBe("review");
+      const call = async (name: string, args: object) =>
+        JSON.stringify(await s.mcp.tools.find((t) => t.name === "mcp__test__" + name)!.execute("test", args));
+      expect(await call("read_resource", { uri: "demo://input" })).toContain("resource result");
+      expect(await call("get_prompt", { name: "review" })).toContain("prompt result");
       await s.turn("echo");
       expect(JSON.stringify(api.requests[0].body.tools)).not.toContain("mcp__test__echo");
       expect(JSON.stringify(api.requests[1].body.tools)).toContain("mcp__test__echo");
       expect(JSON.stringify(api.requests[2].body.messages)).toContain("echo ok");
+      await s.turn("search");
+      expect(JSON.stringify(api.requests[4].body.messages.at(-1))).toContain("echo search terms");
+      config.settings.permissions.deny.push("mcp__test__echo");
+      await s.turn("search again");
+      expect(JSON.stringify(api.requests[6].body.messages.at(-1))).toContain("Denied by permission rule");
     } finally {
       await s.close();
     }

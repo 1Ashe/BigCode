@@ -48,7 +48,7 @@ async function fetchPage(p: Policy, url: URL, signal: AbortSignal, redirects = 0
     ? new Turndown().remove(["script", "style"]).turndown(body)
     : body;
 }
-export function webTools(p: Policy) {
+export function webTools(p: Policy, search: (query: string, signal?: AbortSignal) => Promise<string>) {
   return [
     tool(
       "WebFetch",
@@ -63,11 +63,9 @@ export function webTools(p: Policy) {
     tool(
       "WebSearch",
       "network",
-      "Search requires a configured MCP search backend.",
+      "Search the web using the configured MCP search backend.",
       z.object({ query: str }),
-      () => {
-        throw Error("Use Tool_Search to discover a configured MCP search provider.");
-      },
+      ({ query }, signal) => search(query, signal),
     ),
   ];
 }

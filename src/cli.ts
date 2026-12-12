@@ -209,7 +209,12 @@ async function slash(s: Session, line: string) {
       break;
     case "mcp":
       if (action === "discover") await s.discover();
-      print({ tools: s.mcp.tools.map((t) => t.name), errors: s.mcp.errors });
+      print({
+        tools: s.mcp.tools.map((t) => t.name),
+        resources: s.mcp.resources,
+        prompts: s.mcp.prompts,
+        errors: s.mcp.errors,
+      });
       break;
     case "skill":
       if (action === "reload") {

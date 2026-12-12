@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import lockfile from "proper-lockfile";
-import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
+import { Agent, runToolCall, type AgentEvent } from "@earendil-works/pi-agent-core";
 import { z } from "zod";
 import { type Config, type Mode, selectModel } from "./config.js";
 import { History, replay, lookup, completeMessages } from "./history.js";
@@ -197,7 +197,7 @@ export class Session {
       ...fileTools(this.policy),
       ...this.tasks.tools(),
       ...this.ext.tools(),
-      ...webTools(this.policy),
+      ...webTools(this.policy, (query, signal) => this.searchWeb(query, signal)),
       ...this.planning.tools(),
       ...(opts.child ? [] : this.trees.tools()),
       ...(opts.child && !opts.team ? [] : this.supervisor.tools()),
@@ -289,6 +289,35 @@ export class Session {
       ...data,
     });
   };
+  private async searchWeb(query: string, signal?: AbortSignal) {
+    const settings = this.config.settings.web_search;
+    const target = this.tools.find((t) => t.kind === "mcp" && t.name === settings?.mcp_tool);
+    if (!settings || !target)
+      throw Error("No available web_search.mcp_tool. Use Tool_Search to find a search provider.");
+    const { messages } = this.agent.state;
+    const assistantMessage = messages.findLast((m) => m.role === "assistant");
+    if (!assistantMessage) throw Error("Missing assistant message");
+    this.selected.add(target.name);
+    const { result, isError } = await runToolCall(
+      {
+        type: "toolCall",
+        id: "search_" + this.steps,
+        name: target.name,
+        arguments: { [settings.query_parameter]: query },
+      },
+      {
+        assistantMessage,
+        tools: [target],
+        context: { messages, tools: this.tools },
+        signal,
+        beforeToolCall: this.agent.beforeToolCall,
+        afterToolCall: this.agent.afterToolCall,
+      },
+    );
+    const text = result.content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
+    if (isError) throw Error(text);
+    return text;
+  }
   get tools() {
     if (!this.connection.tools) return [];
     const child = this.opts.child;
@@ -296,6 +325,7 @@ export class Session {
     for (const t of this.ext.dynamic.values())
       if (!known.some((other) => other.name === t.name)) known.push(t);
     return known.filter((t) => {
+      if (t.name === "WebSearch" && !this.config.settings.web_search) return false;
       if (!child) return true;
       if ((child.tools && !child.tools.includes(t.name)) || child.disallowedTools?.includes(t.name))
         return false;

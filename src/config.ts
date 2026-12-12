@@ -68,6 +68,7 @@ export const hook = z.object({
   }),
 });
 export const server = z.object({
+  timeout: z.number().positive().max(3600).optional(),
   enabled: z.boolean().default(true),
   command: z.string().optional(),
   args: strings,
@@ -78,6 +79,15 @@ export const server = z.object({
   type: z.string().optional(),
 });
 const settingsSchema = z.object({
+  web_search: z
+    .object({
+      mcp_tool: z.string().regex(/^mcp__[\w-]+__[\w-]+$/),
+      query_parameter: z
+        .string()
+        .regex(/^[\w-]+$/)
+        .default("query"),
+    })
+    .optional(),
   fork_enabled: z.boolean().default(false),
   teammate_mode: z.enum(["in-process", "tmux", "iterm2"]).default("in-process"),
   default_model: z.string().optional(),
