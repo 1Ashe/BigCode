@@ -62,6 +62,7 @@ export class Session {
   private base: Tool[];
   private selected = new Set<string>();
   readonly usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
+  private recentMessages: Agent["state"]["messages"] = [];
   private steps = 0;
   private unknown = 0;
   private toolCount = 0;
@@ -191,7 +192,16 @@ export class Session {
     if (snapshot?.version === 3 && snapshot.team_name && snapshot.team_role === "lead") {
       this.supervisor.restore(snapshot.team_name, snapshot.original_task_list_id ?? this.id);
     }
-    this.context = new Context(this.policy, this.ext, this.hooks, this.tasks, this.connection, opts.child);
+    this.context = new Context(
+      this.policy,
+      this.ext,
+      this.hooks,
+      this.tasks,
+      this.connection,
+      this.history,
+      opts.child,
+    );
+    this.context.failures = snapshot?.compact_auto_failures ?? 0;
     this.maxSteps = opts.child?.maxTurns ?? 50;
     this.base = [
       ...fileTools(this.policy),
@@ -384,6 +394,7 @@ export class Session {
       }
       case "message_end":
         this.history.append(e.message);
+        if (e.message.role === "user" || e.message.role === "assistant") this.recentMessages.push(e.message);
         if (e.message.role === "assistant") {
           const usage = e.message.usage;
           for (const key of Object.keys(this.usage) as (keyof typeof this.usage)[])
@@ -425,6 +436,7 @@ export class Session {
       team_name: this.supervisor.team?.name,
       original_task_list_id: this.supervisor.original,
       active_tree: this.trees.active,
+      compact_auto_failures: this.context.failures,
       plan_state: {
         active: this.policy.mode === "plan",
         approved_plan: this.planning.approved,
@@ -500,7 +512,7 @@ export class Session {
     this.last = "";
     this.providerStop = "";
     this.emit("status", { status: "turn_started", metadata: { max_steps: this.maxSteps } });
-    const offset = this.agent.state.messages.length;
+    this.recentMessages = [];
     try {
       await this.hooks.fire("turn_start", "", {}, prompt);
       await this.agent.prompt(prompt);
@@ -527,12 +539,9 @@ export class Session {
         this.memoryController?.abort();
         this.memoryController = new AbortController();
         const signal = AbortSignal.any([this.memoryController.signal, AbortSignal.timeout(10000)]);
-        this.memoryTask = extract(
-          this.policy,
-          this.connection,
-          this.agent.state.messages.slice(offset),
-          signal,
-        ).catch(() => {});
+        this.memoryTask = extract(this.policy, this.connection, this.recentMessages, signal).catch(() => {
+          if (!signal.aborted) this.emit("status", { status: "memory_extraction_failed" });
+        });
       }
       return this.last;
     } catch (error) {

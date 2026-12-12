@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Message, AssistantMessage, JsonObject } from "@earendil-works/pi-ai";
 import type { Config, Mode } from "./config.js";
 import type { Connection } from "./model.js";
-import { optional, readJson, save, atomic, slug } from "./files.js";
+import { optional, readJson, save, atomic, slug, hash } from "./files.js";
 
 export interface Snapshot {
   session_id: string;
@@ -19,6 +19,7 @@ export interface Snapshot {
   permission_mode?: Mode;
   loaded_skills?: string[];
   version?: number;
+  compact_auto_failures?: number;
   plan_state?: { active?: boolean; approved_plan?: string; pre_plan_permission_mode?: Mode };
   active_tree?: string;
 }
@@ -275,8 +276,13 @@ export class History {
   }
   budget(id: string, output: string, limit = 24000) {
     if (output.length <= limit) return output;
-    const path = join(this.config.state, "tool-results", this.id, slug(id) + "-" + randomUUID() + ".txt");
-    atomic(path, output);
+    const path = join(
+      this.config.state,
+      "tool-results",
+      this.id,
+      slug(id).slice(0, 40) + "-" + hash(output).slice(0, 24) + ".txt",
+    );
+    if (!existsSync(path)) atomic(path, output);
     return (
       output.slice(0, Math.floor(limit * 0.7)) +
       "\n[Full output: " +
