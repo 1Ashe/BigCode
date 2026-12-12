@@ -16,7 +16,7 @@ export interface Snapshot {
   permission_mode?: Mode;
   loaded_skills?: string[];
   version?: number;
-  plan?: string;
+  plan_state?: { active?: boolean; approved_plan?: string; pre_plan_permission_mode?: Mode };
   active_tree?: string;
 }
 const snapshot = (state: string, id: string) => join(state, "sessions", id + ".json");
@@ -25,15 +25,35 @@ export function lookup(state: string, id: string): Snapshot {
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw Error("Invalid session id");
   const file = log(state, id);
   if (!existsSync(file)) throw Error("Missing transcript " + id);
-  return {
-    ...readJson<Snapshot>(snapshot(state, id), {
-      session_id: id,
-      cwd: "",
-      message_count: 0,
-      updated_at: statSync(file).mtimeMs / 1000,
-    }),
+  const meta = snapshot(state, id);
+  const fallback: Snapshot = {
     session_id: id,
+    cwd: "",
+    message_count: 0,
+    updated_at: statSync(file).mtimeMs / 1000,
   };
+  if (existsSync(meta)) return { ...readJson<Snapshot>(meta, fallback), session_id: id };
+  // The first turn can be interrupted before its snapshot reaches disk.
+  for (const line of optional(file).split("\n")) {
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (row?.message?.role || Array.isArray(row?.checkpoint)) {
+      fallback.version = 3;
+      fallback.message_count = row.checkpoint?.length ?? fallback.message_count + 1;
+    } else if (row?.type === "metadata" && row.payload) {
+      const p = row.payload;
+      for (const key of ["cwd", "model", "task_list_id"] as const)
+        if (typeof p[key] === "string") fallback[key] = p[key];
+      if (typeof p.permission_mode === "string") fallback.permission_mode = p.permission_mode;
+      if (Array.isArray(p.loaded_skills))
+        fallback.loaded_skills = p.loaded_skills.filter((v: unknown) => typeof v === "string");
+    } else if (["UserMessage", "AssistantMessage"].includes(row?.message_class)) fallback.message_count++;
+  }
+  return fallback;
 }
 export function sessions(state: string) {
   const dir = join(state, "transcripts");
@@ -178,18 +198,25 @@ export function replay(state: string, id: string, connection: Connection) {
         });
     }
   }
+  return completeMessages(messages);
+}
+function completeMessages(messages: Message[]): Message[] {
   const pending = new Set<string>();
+  const restored: Message[] = [];
   let complete = 0;
-  for (const [i, m] of messages.entries()) {
+  for (const m of messages) {
+    if (m.role === "system" || (m.role === "assistant" && ["aborted", "error"].includes(m.stopReason)))
+      continue;
+    if (m.role !== "toolResult" && pending.size) {
+      restored.length = complete;
+      pending.clear();
+    }
     if (m.role === "assistant") for (const b of m.content) if (b.type === "toolCall") pending.add(b.id);
-    if (m.role === "toolResult") pending.delete(m.toolCallId);
-    if (pending.size === 0) complete = i + 1;
+    if (m.role === "toolResult" && !pending.delete(m.toolCallId)) continue;
+    restored.push(m);
+    if (!pending.size) complete = restored.length;
   }
-  return messages
-    .slice(0, complete)
-    .filter(
-      (m) => m.role !== "system" && !(m.role === "assistant" && ["aborted", "error"].includes(m.stopReason)),
-    );
+  return restored.slice(0, complete);
 }
 export class History {
   readonly file: string;
@@ -201,14 +228,33 @@ export class History {
     this.id = resume?.version === 3 ? resume.session_id : "session_" + randomUUID().replaceAll("-", "");
     if (!/^[\w-]+$/.test(this.id)) throw Error("Invalid session");
     this.file = log(config.state, this.id);
+    this.resumed = resume?.version === 3;
+  }
+  private resumed = false;
+  private prepareAppend() {
+    if (!this.resumed) return;
+    this.resumed = false;
+    const raw = optional(this.file);
+    const last = raw.trimEnd().split("\n").at(-1);
+    if (!last) return;
+    try {
+      JSON.parse(last);
+    } catch {
+      atomic(this.file + "." + randomUUID() + ".partial", last);
+      atomic(this.file, raw.slice(0, raw.trimEnd().lastIndexOf("\n") + 1));
+      return;
+    }
+    if (!raw.endsWith("\n")) appendFileSync(this.file, "\n");
   }
   append(message: Message) {
     if (message.role === "system") return;
+    this.prepareAppend();
     mkdirSync(dirname(this.file), { recursive: true });
     appendFileSync(this.file, JSON.stringify({ message }) + "\n", { mode: 0o600 });
   }
   replace(messages: Message[]) {
     const checkpoint = messages.filter((m) => m.role !== "system");
+    this.prepareAppend();
     mkdirSync(dirname(this.file), { recursive: true });
     appendFileSync(this.file, JSON.stringify({ checkpoint }) + "\n", { mode: 0o600 });
   }

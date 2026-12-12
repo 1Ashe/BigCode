@@ -13,7 +13,8 @@ import { shellCommand } from "./process.js";
 import { fileTools } from "./file-tools.js";
 import { webTools } from "./web.js";
 import { Policy, tool, str, type Tool, type Params, type Ask } from "./tools.js";
-import { errorText } from "./files.js";
+import { dirname, join } from "node:path";
+import { errorText, atomic, canonical, optional } from "./files.js";
 
 export interface Event extends Params {
   event_type: string;
@@ -69,7 +70,7 @@ export class Session {
     this.history = new History(config, snapshot);
     this.id = this.history.id;
     this.policy = new Policy(config, this.id, opts.ask, this.emit);
-    if (snapshot?.permission_mode === "plan") this.policy.mode = "plan";
+
     this.tasks = new Tasks(
       config.state,
       opts.list ??
@@ -88,6 +89,16 @@ export class Session {
     this.trees = new Worktrees(this.policy);
     if (snapshot?.active_tree) this.trees.enter(snapshot.active_tree, false);
     this.planning = new Planning(this.policy);
+    if (snapshot?.permission_mode === "plan" || snapshot?.plan_state?.active) {
+      this.planning.enter();
+      if (snapshot.version !== 3) {
+        const prior = join(dirname(this.policy.plan), snapshot.session_id + ".md");
+        if (canonical(prior) === prior && canonical(this.policy.plan) === this.policy.plan) {
+          const text = optional(prior);
+          if (text) atomic(this.policy.plan, text);
+        }
+      }
+    } else this.planning.approved = snapshot?.plan_state?.approved_plan;
     this.supervisor = new Supervisor(
       this.policy,
       this.tasks,
@@ -298,6 +309,11 @@ export class Session {
       permission_mode: this.policy.mode,
       task_list_id: this.tasks.listId,
       active_tree: this.trees.active,
+      plan_state: {
+        active: this.policy.mode === "plan",
+        approved_plan: this.planning.approved,
+        pre_plan_permission_mode: this.planning.previous,
+      },
       loaded_skills: [...this.ext.active],
       message_count: this.agent.state.messages.filter((m) => m.role !== "system").length,
     });
@@ -362,7 +378,9 @@ export class Session {
     this.steps = this.unknown = this.toolCount = 0;
     this.stop = "end_turn";
     this.planning.end = false;
-    this.notifications = [];
+    this.notifications = this.planning.approved
+      ? ["Previously approved plan\n" + this.planning.approved]
+      : [];
     this.last = "";
     this.providerStop = "";
     this.emit("status", { status: "turn_started", metadata: { max_steps: this.maxSteps } });

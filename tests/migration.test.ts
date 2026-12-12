@@ -109,3 +109,41 @@ it("runs a fork skill without inheriting private conversation history", async ()
     api.close();
   }
 });
+it("resumes a torn TS log twice without hiding newer messages", async () => {
+  const api = await endpoint("openai", () => "ok");
+  try {
+    const { config } = fixture(api.url);
+    const path = join(config.state, "transcripts", "session_partial.jsonl");
+    const rows = [
+      { role: "user", content: "hello", timestamp: 1 },
+      {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "x", name: "Read", arguments: {} }],
+        timestamp: 2,
+      },
+    ];
+    atomic(path, rows.map((message) => JSON.stringify({ message })).join("\n") + '\n{"message":');
+    const s = new Session(config, { resume: "session_partial" });
+    expect(s.id).toBe("session_partial");
+    await s.turn("next");
+    await s.close();
+    expect(replay(config.state, s.id, s.connection).map(textOf)).toEqual(["hello", "next", "ok"]);
+  } finally {
+    api.close();
+  }
+});
+it("copies a legacy plan without granting the legacy permission mode", () => {
+  const { config, dir } = fixture();
+  atomic(
+    join(config.state, "transcripts", "old.jsonl"),
+    JSON.stringify({ type: "metadata", payload: { permission_mode: "plan", task_list_id: "shared" } }),
+  );
+  const path = join(dir, ".bigcode", "plans", "old.md");
+  atomic(path, "planned changes");
+  const s = new Session(config, { resume: "old" });
+  expect(s.tasks.listId).toBe("shared");
+  expect(s.policy.mode).toBe("plan");
+  expect(s.planning.show()).toBe("planned changes");
+  atomic(s.policy.plan, "updated");
+  expect(read(path)).toBe("planned changes");
+});

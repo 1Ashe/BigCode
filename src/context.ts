@@ -47,12 +47,14 @@ export async function extract(p: Policy, conn: Connection, messages: Message[], 
   }
 }
 export class Planning {
-  private previous: Mode = "default";
+  previous: Mode = "default";
+  approved?: string;
   end = false;
   constructor(readonly p: Policy) {}
   enter() {
     if (this.p.mode !== "plan") this.previous = this.p.mode;
     this.p.mode = "plan";
+    this.approved = undefined;
     return this.p.plan;
   }
   show() {
@@ -81,8 +83,9 @@ export class Planning {
             this.end = true;
             return { requires_approval: true, plan, feedback: answer };
           }
+          this.approved = plan;
           this.p.mode = this.previous;
-          return { approved: true };
+          return { approved: true, plan };
         },
       ),
       tool(
