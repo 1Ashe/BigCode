@@ -45,6 +45,8 @@ node dist/cli.js resume
 node dist/cli.js resume <session_id>
 ```
 
+Windows 上，如果终端尚未继承新设置的密钥变量，BigCode 会在仅使用默认 `~/.bigcode/models.json` 时，读取对应的 Windows 用户级变量。当前进程中显式设置的值优先，空值会阻止回退。项目提供了非空 `models.json` 或使用自定义配置目录时，请在启动终端中设置变量。
+
 开发时可使用 `pnpm dev`。运行 `npm install -g .` 可将构建好的入口注册为 `bigcode`。不带参数时启动 REPL。可输入 `/help`、`/status`、`/plan`、`/permission`、`/session`、`/compact`、`/skill`、`/memory`、`/mcp`、`/worktree` 和 `/exit`。Ctrl+C 可取消正在进行的模型请求或命令。
 
 ## 设置和权限

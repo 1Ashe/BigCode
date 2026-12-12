@@ -155,6 +155,7 @@ export type ModelConfig = {
   ref: string;
   name: string;
   provider: z.infer<typeof provider>;
+  userKeyEnv?: string;
   entry: z.infer<typeof model>;
 };
 export function loadConfig(dir: string, home = process.env.BIGCODE_HOME || join(homedir(), ".bigcode")) {
@@ -173,7 +174,12 @@ export function loadConfig(dir: string, home = process.env.BIGCODE_HOME || join(
   settings.worktree.symlink_directories =
     settings.worktree.symlinkDirectories ?? settings.worktree.symlink_directories;
   const hooks = base.flatMap((s) => hook.array().parse(s.hooks ?? []));
-  const data = registry.parse(layers("models.json").reduce(merge, {}));
+  const modelLayers = layers("models.json");
+  const data = registry.parse(modelLayers.reduce(merge, {}));
+  // A project must never direct a Windows user-scope lookup to its own endpoint.
+  const userOnly =
+    home === join(homedir(), ".bigcode") &&
+    modelLayers.slice(1).every((layer) => Object.keys(layer).length === 0);
   const models = new Map<string, ModelConfig>();
   for (const [name, p] of Object.entries(data.providers)) {
     for (const [key, entry] of Object.entries(p.models)) {
@@ -185,6 +191,9 @@ export function loadConfig(dir: string, home = process.env.BIGCODE_HOME || join(
     const name = entry.provider;
     if (!name || !Object.hasOwn(data.providers, name)) throw Error("Unknown provider for " + ref);
     models.set(ref, { ref, name, provider: data.providers[name], entry });
+  }
+  if (userOnly) {
+    for (const model of models.values()) model.userKeyEnv = model.provider.api_key_env ?? undefined;
   }
   const defaultModel =
     process.env.BIGCODE_MODEL || settings.default_model || data.default_model || data.defaults?.model;

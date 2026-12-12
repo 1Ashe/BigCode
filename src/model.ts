@@ -1,8 +1,40 @@
+import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { normalizeContext, type Model, type Message } from "@earendil-works/pi-ai";
 import type { ModelConfig } from "./config.js";
 
-export function connect({ ref, name, provider: p, entry: m }: ModelConfig) {
+// Long-running Windows terminals may predate a change in the user's environment.
+// Keep the result scoped to this connection, away from tool subprocesses and logs.
+function userVariable(name: string): string | undefined {
+  const root = process.env.SystemRoot;
+  if (process.platform !== "win32" || !root || !/^[A-Za-z_]\w*$/.test(name)) return;
+  const shell = join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const result = spawnSync(
+    shell,
+    [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "[Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Write([Environment]::GetEnvironmentVariable('" +
+        name +
+        "','User'))",
+    ],
+    {
+      encoding: "utf8",
+      windowsHide: true,
+      cwd: homedir(),
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "ignore"],
+    },
+  );
+  return result.status === 0 ? result.stdout.replace(/^\uFEFF/, "").trim() || undefined : undefined;
+}
+
+export function connect({ ref, name, provider: p, entry: m, userKeyEnv }: ModelConfig) {
+  let cachedUserKey: string | undefined;
   const open = p.protocol === "openai";
   const headers = { ...p.default_headers };
   if (p.anthropic_version) headers["anthropic-version"] ??= p.anthropic_version;
@@ -30,7 +62,10 @@ export function connect({ ref, name, provider: p, entry: m }: ModelConfig) {
   function key() {
     if (!p.api_key_env)
       return Object.keys(headers).some((k) => /^(authorization|x-api-key)$/i.test(k)) ? undefined : "local";
-    const value = process.env[p.api_key_env];
+    let value = process.env[p.api_key_env];
+    if (value === undefined && p.api_key_env === userKeyEnv) {
+      value = cachedUserKey ??= userVariable(userKeyEnv);
+    }
     if (!value) throw Error("Missing environment variable " + p.api_key_env);
     return value;
   }
