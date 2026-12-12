@@ -15,17 +15,99 @@ dependencies = [
   "openai>=2.31,<3",
   "rich>=13,<15",
   "prompt_toolkit>=3.0,<4",
-  "FastMCP"
+  "FastMCP",
+  "PyYAML>=6",
 ]
 
 [project.scripts]
 bigcode = "bigcode.cli:main"
 
-[tool.setuptools.packages.find]
-include = ["bigcode*"]
-exclude = ["bigcode.tests", "bigcode.tests.*"]
+# The repository root is the `bigcode` package, so every layer is a directory at the root.
+[tool.setuptools.package-dir]
+bigcode = "."
+
+[tool.setuptools]
+packages = [
+  "bigcode",
+  "bigcode.coding",
+  "bigcode.coding.agents",
+  "bigcode.coding.context",
+  "bigcode.coding.hooks",
+  "bigcode.coding.plan",
+  "bigcode.coding.sandbox",
+  "bigcode.coding.skills",
+  "bigcode.coding.teams",
+  "bigcode.coding.tools",
+  "bigcode.coding.tools.artifacts",
+  "bigcode.coding.tools.bash",
+  "bigcode.coding.tools.edit",
+  "bigcode.coding.tools.glob",
+  "bigcode.coding.tools.grep",
+  "bigcode.coding.tools.mcp",
+  "bigcode.coding.tools.permissions",
+  "bigcode.coding.tools.plan",
+  "bigcode.coding.tools.read",
+  "bigcode.coding.tools.skills",
+  "bigcode.coding.tools.tool_search",
+  "bigcode.coding.tools.web_fetch",
+  "bigcode.coding.tools.web_search",
+  "bigcode.coding.tools.write",
+  "bigcode.compat",
+  "bigcode.compat.agent",
+  "bigcode.compat.commands",
+  "bigcode.compat.commands.handlers",
+  "bigcode.compat.config",
+  "bigcode.compat.context",
+  "bigcode.compat.hooks",
+  "bigcode.compat.mcp",
+  "bigcode.compat.memory",
+  "bigcode.compat.plan",
+  "bigcode.compat.plugin",
+  "bigcode.compat.sandbox",
+  "bigcode.compat.skills",
+  "bigcode.compat.skills.builtin",
+  "bigcode.compat.subagents",
+  "bigcode.compat.subagents.builtins",
+  "bigcode.compat.tasks",
+  "bigcode.compat.teams",
+  "bigcode.compat.tools",
+  "bigcode.compat.tools.artifacts",
+  "bigcode.compat.tools.bash",
+  "bigcode.compat.tools.edit",
+  "bigcode.compat.tools.glob",
+  "bigcode.compat.tools.grep",
+  "bigcode.compat.tools.mcp",
+  "bigcode.compat.tools.permissions",
+  "bigcode.compat.tools.plan",
+  "bigcode.compat.tools.read",
+  "bigcode.compat.tools.skills",
+  "bigcode.compat.tools.tasks",
+  "bigcode.compat.tools.tool_search",
+  "bigcode.compat.tools.web_fetch",
+  "bigcode.compat.tools.web_search",
+  "bigcode.compat.tools.write",
+  "bigcode.compat.ui",
+  "bigcode.compat.utils",
+  "bigcode.compat.worktree",
+  "bigcode.connections",
+  "bigcode.connections.config",
+  "bigcode.connections.git",
+  "bigcode.connections.mcp",
+  "bigcode.connections.process",
+  "bigcode.connections.process.panes",
+  "bigcode.connections.resources",
+  "bigcode.connections.resources.agents",
+  "bigcode.connections.resources.skills",
+  "bigcode.connections.storage",
+  "bigcode.engine",
+  "bigcode.models",
+  "bigcode.models.providers",
+  "bigcode.modes",
+  "bigcode.modes.commands",
+  "bigcode.modes.commands.handlers",
+  "bigcode.ui",
+]
 
 [tool.setuptools.package-data]
-"bigcode.skills" = ["builtin/*/SKILL.md"]
-"bigcode.skills.builtin" = ["*/SKILL.md"]
-"bigcode.subagents" = ["builtins/*.md"]
+"bigcode.connections.resources.skills" = ["*/SKILL.md"]
+"bigcode.connections.resources.agents" = ["*.md"]

@@ -26,6 +26,33 @@ BigCode 是一个参考 Claude Code 设计的 Coding Agent。
 
 * **Layered Configuration** — 配置按照 Global → Repository → Working Directory 分层组合，模型、权限、MCP、Skills、Agents 和项目级 `BIGCODE.md` 都可以随环境覆盖，让用户配置与仓库约束保持分离。
 
+## Project Layout
+
+The repository root is the `bigcode` package itself: each directory is one layer, and a layer only imports the layers below it.
+
+```text
+cli.py -> bootstrap.py          entry point and composition root
+modes/  -> coding/ + ui/        REPL, one-shot run, JSONL output and slash commands
+coding/ -> engine/ -> models/   agent policy, the generic turn loop, the model contract
+connections/ -> coding/         adapters for the interfaces that coding declares
+ui/                             terminal widgets, with no knowledge of the agent
+compat/                         module paths from before this layout
+```
+
+| Directory | Holds |
+| --- | --- |
+| `models/` | `LLMClient`, the model stream events and `ResolvedModel`; `providers/` contains the Anthropic and OpenAI adapters. |
+| `engine/` | The single-turn loop and the public `AgentEvent` stream. It knows nothing about sessions, files or terminals. |
+| `coding/` | Session, context and compaction, tools, permissions, hooks, agents, teams and tasks. Every file, process, network or storage access goes through an interface declared in `coding/ports.py`. |
+| `connections/` | Implementations of those interfaces: local files, Git worktrees, MCP, shell commands with the sandbox, HTTP, configuration and built-in resources. |
+| `modes/` | How the agent is driven: the interactive REPL, `run`, JSONL events, slash commands and `doctor`. |
+| `ui/` | Prompt, console and stream rendering. It imports none of the other layers. |
+| `compat/` | Forwarding modules for the import paths that existed before this layout. |
+
+`bigcode.coding.session.AgentSession` takes every external dependency explicitly. `bigcode.bootstrap.AgentSession` is the same session wired to the local implementations, and is what the CLI uses.
+
+`tests/test_layers.py` checks these rules, including that `coding/` and `engine/` never touch files, processes or the network directly.
+
 ## Quick Start
 
 需要 Python 3.12+。
@@ -143,4 +170,21 @@ bigcode --model deepseek:deepseek-v4-pro
 
 ```bash
 bigcode run "Analyze this repository." --model deepseek:deepseek-v4-pro
+```
+
+## Development
+
+安装之后，在仓库根目录运行测试：
+
+```bash
+pip install -e .
+python -m unittest discover -s tests -v
+```
+
+测试不需要 API Key，也不访问网络。因为仓库根目录本身就是 `bigcode` 包，所以测试要在可编辑安装之后、从仓库根目录运行。
+
+不安装也可以直接从源码启动：
+
+```bash
+python cli.py --help
 ```
