@@ -227,8 +227,10 @@ export class History {
   constructor(
     readonly config: Config,
     resume?: Snapshot,
+    workerId?: string,
   ) {
-    this.id = resume?.version === 3 ? resume.session_id : "session_" + randomUUID().replaceAll("-", "");
+    this.id =
+      resume?.version === 3 ? resume.session_id : (workerId ?? "session_" + randomUUID().replaceAll("-", ""));
     if (!/^[\w-]+$/.test(this.id)) throw Error("Invalid session");
     this.file = log(config.state, this.id);
     this.resumed = resume?.version === 3;

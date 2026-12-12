@@ -8,6 +8,7 @@ import { connect, textOf } from "./model.js";
 import { Context, Planning, extract } from "./context.js";
 import { Extensions, Hooks, type Document } from "./extensions.js";
 import { Supervisor, type Team } from "./team.js";
+import { PaneWorker } from "./pane.js";
 import { Tasks } from "./tasks.js";
 import { Worktrees } from "./worktree.js";
 import { Mcp } from "./mcp.js";
@@ -25,6 +26,7 @@ export interface Event extends Params {
   timestamp: number;
 }
 interface Options {
+  workerId?: string;
   model?: string;
   resume?: string;
   ask?: Ask;
@@ -70,7 +72,7 @@ export class Session {
     const model = selectModel(config, opts.model ?? snapshot?.model ?? config.defaultModel);
     this.ref = model.ref;
     this.connection = connect(model);
-    this.history = new History(config, snapshot);
+    this.history = new History(config, snapshot, opts.workerId);
     this.id = this.history.id;
     this.policy = new Policy(config, this.id, opts.ask, this.emit);
 
@@ -113,6 +115,20 @@ export class Session {
           requested && requested !== "inherit" && (override || config.models.has(requested))
             ? requested
             : this.ref;
+        const backend = config.settings.teammate_mode;
+        if (team && member && backend !== "in-process")
+          return new PaneWorker(backend, {
+            root: config.cwd,
+            home: config.home,
+            cwd,
+            state: config.state,
+            team: team.name,
+            name: member,
+            type: child.name,
+            model,
+            list: this.tasks.listId,
+            mode: this.policy.mode,
+          });
         const worker = new Session(
           { ...config, cwd, workspace: cwd === config.cwd ? config.workspace : [] },
           {

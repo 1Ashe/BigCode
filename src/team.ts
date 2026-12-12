@@ -50,14 +50,14 @@ export class Team {
       save(this.file, config);
     });
   }
-  async create(lead: string, description: string) {
+  async create(lead: string, description: string, backend = "in-process") {
     await locked(this.root, () => {
       if (existsSync(this.file)) throw Error("Team exists");
       save(this.file, {
         name: this.name,
         lead,
         description,
-        backend: "inprocess",
+        backend,
         members: {},
         generation: randomUUID(),
       });
@@ -116,6 +116,7 @@ export class Team {
   }
 }
 export interface Worker {
+  readonly closed?: boolean;
   start(): Promise<void>;
   turn(prompt: string): Promise<string>;
   close(): Promise<void>;
@@ -215,9 +216,9 @@ export class Supervisor {
             message_type: "result",
           });
         }
-        if (!team) return output;
+        if (!team || child.closed) return output;
         prompt = "";
-        while (!prompt && !this.closing) {
+        while (!prompt && !this.closing && !child.closed) {
           const mail = team.consume(name);
           if (mail.some((m) => m.message_type === "shutdown_request")) return output;
           if (mail.length) {
@@ -236,6 +237,7 @@ export class Supervisor {
           }
           this.busy.delete(child.id);
           await sleep(350);
+          if (child.closed) return output;
         }
       }
       return output;
@@ -285,7 +287,7 @@ export class Supervisor {
         async (a) => {
           if (this.team) throw Error("Team already active");
           const team = new Team(this.p.config.state, slug(a.team_name.toLowerCase()));
-          await team.create(this.p.id, a.description ?? "");
+          await team.create(this.p.id, a.description ?? "", this.p.config.settings.teammate_mode);
           this.team = team;
           this.p.teamLead = true;
           this.tasks.listId = team.name;
