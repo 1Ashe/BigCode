@@ -53,6 +53,7 @@ export class Session {
   readonly connection: ReturnType<typeof connect>;
   private base: Tool[];
   private selected = new Set<string>();
+  readonly usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
   private steps = 0;
   private unknown = 0;
   private toolCount = 0;
@@ -206,6 +207,7 @@ export class Session {
           signal,
         );
         if (prepared.changed) this.replace(prepared.messages);
+        this.emit("status", { status: "model_request_started", metadata: { step: this.steps } });
         return { context: { messages: prepared.messages, tools: this.tools } };
       },
       beforeToolCall: async ({ toolCall, args }, signal) => {
@@ -308,6 +310,10 @@ export class Session {
       case "message_end":
         this.history.append(e.message);
         if (e.message.role === "assistant") {
+          const usage = e.message.usage;
+          for (const key of Object.keys(this.usage) as (keyof typeof this.usage)[])
+            this.usage[key] += usage[key] ?? 0;
+          this.emit("status", { status: "model_response_completed", metadata: { step: this.steps, usage } });
           this.last = textOf(e.message) || this.last;
           this.providerStop = e.message.stopReason;
           await this.hooks.fire("post_receive", "", {}, this.last);
@@ -435,7 +441,7 @@ export class Session {
         assistant_text: this.last,
         stop_reason: this.stop,
         tool_result_count: this.toolCount,
-        metadata: { provider_stop_reason: this.providerStop },
+        metadata: { provider_stop_reason: this.providerStop, usage: { ...this.usage } },
       });
       if (
         !this.opts.child &&

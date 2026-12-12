@@ -11,7 +11,7 @@ import { Extensions } from "./extensions.js";
 import { Mcp } from "./mcp.js";
 import { Session, type Event } from "./session.js";
 import { hasSandbox } from "./process.js";
-import type { Ask } from "./tools.js";
+import { Terminal, StatusLine, safe } from "./terminal.js";
 
 const cli = new Command("bigcode")
   .description("Interactive BigCode coding agent")
@@ -59,7 +59,7 @@ const aliases: Record<string, string> = {
   mem: "memory",
   wt: "worktree",
 };
-const safe = (s: string) => s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
+const statusLine = new StatusLine();
 let reported = false;
 function render(e: Event) {
   if (e.event_type === "error") reported = true;
@@ -67,10 +67,14 @@ function render(e: Event) {
     stdout.write(JSON.stringify(e) + "\n");
     return;
   }
+  statusLine.update(e);
   if (e.event_type === "stream") stdout.write(safe(String(e.text)));
-  if (e.event_type === "tool_started") stderr.write("\n• " + safe(String(e.tool_name)) + "\n");
+  if (e.event_type === "tool_started" && !stderr.isTTY)
+    stderr.write("\n• " + safe(String(e.tool_name)) + "\n");
   if (e.event_type === "tool_completed" && e.is_error)
     stderr.write("  " + safe(String(e.tool_name)) + " failed\n");
+  else if (e.event_type === "tool_completed" && stderr.isTTY)
+    stderr.write("  ✓ " + safe(String(e.tool_name)) + " · " + e.duration_ms + " ms\n");
   if (e.event_type === "error") stderr.write(safe(String(e.message)) + "\n");
   if (e.event_type === "turn_completed") {
     stdout.write("\n");
@@ -139,7 +143,16 @@ async function slash(s: Session, line: string) {
   await s.hooks.fire("command_execute", "", {}, line);
   switch (key) {
     case "help":
-      print(help.filter((x) => !action || x.startsWith("/" + action)).join("\n"));
+      print(
+        [
+          ...help,
+          ...[...s.ext.skills.values()]
+            .filter((d) => d["user-invocable"] !== false)
+            .map((d) => "/" + d.name + " " + d.description),
+        ]
+          .filter((x) => !action || x.startsWith("/" + action))
+          .join("\n"),
+      );
       break;
     case "exit":
       return true;
@@ -161,6 +174,9 @@ async function slash(s: Session, line: string) {
         permissions: s.policy.mode,
         tools: s.tools.map((t) => t.name),
         team: s.supervisor.team?.name,
+        members: s.supervisor.members,
+        active_agents: s.supervisor.active,
+        usage: s.usage,
       });
       break;
     case "doctor":
@@ -186,7 +202,8 @@ async function slash(s: Session, line: string) {
     case "permission":
       if (action) {
         if (!modes.includes(action as Mode)) throw Error("Modes: " + modes.join(", "));
-        s.policy.mode = action as Mode;
+        if (action === "plan") s.planning.enter();
+        else s.policy.mode = action as Mode;
       }
       print(s.policy.mode);
       break;
@@ -244,32 +261,26 @@ async function main() {
     return;
   }
   if (command === "run" && !arg?.trim()) throw Error("bigcode run requires a prompt argument");
-  const terminal = !!stdin.isTTY;
-  const rl =
-    command !== "run" || (terminal && !opts.nonInteractive && !json)
-      ? createInterface({ input: stdin, output: stderr, terminal })
-      : undefined;
-  const ask: Ask | undefined =
-    rl && terminal && !opts.nonInteractive && !json
-      ? async (q, signal) => rl.question(safe(q), { signal })
-      : undefined;
   let session: Session | undefined;
+  let terminal: Terminal | undefined;
   const cancel = () => {
-    if (session?.agent.state.isStreaming || session?.supervisor.children.size) session.abort();
-    else {
-      session?.abort();
-      rl?.close();
-    }
+    if (session?.agent.state.isStreaming || session?.supervisor.active) session.abort();
+    else terminal?.close();
   };
   process.on("SIGINT", cancel);
-  rl?.on("SIGINT", cancel);
+  const piped =
+    !stdin.isTTY && command !== "run" ? createInterface({ input: stdin, terminal: false }) : undefined;
+  const lines = piped?.[Symbol.asyncIterator]();
   try {
+    if (stdin.isTTY && (command !== "run" || (!opts.nonInteractive && !json)))
+      terminal = new Terminal(config.state, help, statusLine, cancel);
     const s = (session = new Session(config, {
       model: opts.model,
       resume: command === "resume" ? arg : undefined,
-      ask,
+      ask: terminal && !opts.nonInteractive && !json ? terminal.ask.bind(terminal) : undefined,
       output: render,
     }));
+    terminal?.bind(s);
     await s.start();
     if (command === "run") {
       await s.turn(arg);
@@ -277,7 +288,7 @@ async function main() {
       return;
     }
     if (terminal) console.log("BigCode · " + s.ref + " · " + s.id + " · /help");
-    const lines = terminal ? undefined : rl![Symbol.asyncIterator]();
+
     while (true) {
       let line: string;
       if (lines) {
@@ -285,16 +296,9 @@ async function main() {
         if (next.done) break;
         line = next.value;
       } else {
-        const question = new AbortController(),
-          closed = () => question.abort();
-        rl!.once("close", closed);
-        try {
-          line = await rl!.question("[" + s.policy.mode + "] › ", { signal: question.signal });
-        } catch {
-          break;
-        } finally {
-          rl!.off("close", closed);
-        }
+        const next = await terminal!.next(s);
+        if (next === undefined) break;
+        line = next;
       }
       line = line.trim();
       if (!line) continue;
@@ -309,7 +313,8 @@ async function main() {
     }
   } finally {
     process.off("SIGINT", cancel);
-    rl?.close();
+    piped?.close();
+    terminal?.close();
     await session?.close();
   }
 }
