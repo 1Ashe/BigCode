@@ -122,3 +122,40 @@ it("starts a separate restricted Pi agent and returns its result", async () => {
     api.close();
   }
 });
+it("releases interrupted work while keeping completed assignments", async () => {
+  const { a, b } = setup();
+  await a.create({ subject: "open", owner: "a" });
+  await a.create({ subject: "done", owner: "a" });
+  await a.update({ id: "2", status: "completed" });
+  await a.claimNext();
+  await a.release(["a"]);
+  expect((await b.claimNext())?.id).toBe("1");
+  expect(a.list()[1]).toMatchObject({ owner: "a", status: "completed" });
+});
+it("restores lead ownership and prevents simultaneous resume", async () => {
+  const api = await endpoint("openai", () => "ok");
+  try {
+    const { config } = fixture(api.url);
+    const initial = new Session(config);
+    await initial.tools.find((t) => t.name === "TeamCreate")!.execute("id", { team_name: "editors" });
+    await initial.supervisor.team!.register("stale", "id");
+    await initial.tasks.create({ subject: "leftover", owner: "stale" });
+    await initial.turn("go");
+    await initial.close();
+    const lead = new Session(config, { resume: initial.id });
+    await lead.start();
+    try {
+      expect(lead.policy.teamLead).toBe(true);
+      expect(lead.supervisor.members).toEqual({});
+      expect(lead.tasks.list()[0].owner).toBe(null);
+      const duplicate = new Session(config, { resume: initial.id });
+      await expect(duplicate.start()).rejects.toThrow("already open");
+      await lead.tools.find((t) => t.name === "TeamDelete")!.execute("id", { team_name: "editors" });
+      expect(lead.tasks.listId).toBe(initial.id);
+    } finally {
+      await lead.close();
+    }
+  } finally {
+    api.close();
+  }
+});

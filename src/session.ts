@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import lockfile from "proper-lockfile";
 import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
 import { z } from "zod";
 import { type Config, selectModel } from "./config.js";
@@ -59,6 +61,7 @@ export class Session {
   private memoryTask?: Promise<void>;
   private memoryController?: AbortController;
   private maxSteps: number;
+  private unlock?: () => Promise<void>;
   constructor(
     readonly config: Config,
     readonly opts: Options = {},
@@ -127,6 +130,9 @@ export class Session {
       opts.team,
       opts.member,
     );
+    if (snapshot?.version === 3 && snapshot.team_name && snapshot.team_role === "lead") {
+      this.supervisor.restore(snapshot.team_name, snapshot.original_task_list_id ?? this.id);
+    }
     this.context = new Context(this.policy, this.ext, this.hooks, this.tasks, this.connection, opts.child);
     this.maxSteps = opts.child?.maxTurns ?? 50;
     this.base = [
@@ -257,6 +263,16 @@ export class Session {
   }
   async start() {
     this.connection.key();
+    if (!this.unlock) {
+      mkdirSync(dirname(this.history.file), { recursive: true });
+      this.unlock = await lockfile
+        .lock(this.history.file, { retries: 0, realpath: false })
+        .catch((e: NodeJS.ErrnoException) => {
+          if (e.code === "ELOCKED") throw Error("Session is already open: " + this.id);
+          throw e;
+        });
+    }
+    await this.supervisor.start();
     await this.hooks.fire("startup");
     await this.discover();
     await this.hooks.fire("session_start");
@@ -308,6 +324,9 @@ export class Session {
       model: this.ref,
       permission_mode: this.policy.mode,
       task_list_id: this.tasks.listId,
+      team_role: this.supervisor.team ? (this.opts.member ? "teammate" : "lead") : undefined,
+      team_name: this.supervisor.team?.name,
+      original_task_list_id: this.supervisor.original,
       active_tree: this.trees.active,
       plan_state: {
         active: this.policy.mode === "plan",
@@ -428,11 +447,17 @@ export class Session {
     }
   }
   async close() {
-    await this.supervisor.close();
-    await this.mcp.close();
-    await this.memoryTask;
-    await this.hooks.fire("session_end");
-    await this.hooks.fire("shutdown");
-    await this.hooks.drain();
+    try {
+      await this.supervisor.close();
+      await this.mcp.close();
+      await this.memoryTask;
+      if (!this.unlock) return;
+      await this.hooks.fire("session_end");
+      await this.hooks.fire("shutdown");
+      await this.hooks.drain();
+    } finally {
+      await this.unlock?.();
+      this.unlock = undefined;
+    }
   }
 }

@@ -124,9 +124,19 @@ export class Tasks {
       return t;
     });
   }
+  release(owners: string[]) {
+    if (!owners.length || !existsSync(this.dir)) return Promise.resolve();
+    return locked(this.dir, () => {
+      for (const t of this.list()) {
+        if (!t.owner || !owners.includes(t.owner) || t.status === "completed") continue;
+        this.store({ ...t, status: "pending", owner: null });
+      }
+    });
+  }
   claimNext() {
     return locked(this.dir, () => {
       const all = this.list();
+      if (all.some((t) => t.owner === this.actor && t.status === "in_progress")) return;
       const task =
         all.find((t) => t.status === "pending" && t.owner === this.actor && !refusal(t, all, this.actor)) ??
         all.find((t) => t.status === "pending" && !refusal(t, all, this.actor, true));

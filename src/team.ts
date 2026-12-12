@@ -17,6 +17,14 @@ interface Mail {
   message_type: string;
   metadata?: Record<string, unknown>;
 }
+interface TeamState {
+  name: string;
+  lead: string;
+  members: Record<string, string>;
+  description: string;
+  backend: string;
+  generation?: string;
+}
 export class Team {
   constructor(
     readonly state: string,
@@ -28,22 +36,51 @@ export class Team {
   get file() {
     return join(this.root, "config.json");
   }
+  stateFile() {
+    if (!existsSync(this.file)) throw Error("Missing team " + this.name);
+    return readJson<TeamState>(this.file, {} as TeamState);
+  }
+  async release(tasks: Tasks, name?: string, id?: string) {
+    await locked(this.root, async () => {
+      const config = this.stateFile();
+      const names = name ? [name] : Object.keys(config.members);
+      if (name && config.members[name] !== id) return;
+      await tasks.release(names.flatMap((n) => [n, config.members[n]]));
+      for (const n of names) delete config.members[n];
+      save(this.file, config);
+    });
+  }
   async create(lead: string, description: string) {
     await locked(this.root, () => {
       if (existsSync(this.file)) throw Error("Team exists");
-      save(this.file, { name: this.name, lead, description, backend: "inprocess", members: {} });
+      save(this.file, {
+        name: this.name,
+        lead,
+        description,
+        backend: "inprocess",
+        members: {},
+        generation: randomUUID(),
+      });
     });
   }
   async register(name: string, id: string) {
     return locked(this.root, () => {
-      const config = readJson<{ members: Record<string, string> }>(this.file, { members: {} });
-      if (Object.hasOwn(config.members, name) || name === "lead") throw Error("Duplicate teammate");
+      const config = this.stateFile();
+      if (
+        Object.keys(config.members).some((n) => n.toLowerCase() === name.toLowerCase()) ||
+        ["lead", "__proto__", "constructor", "prototype"].includes(name.toLowerCase())
+      )
+        throw Error("Duplicate teammate");
       config.members[name] = id;
       save(this.file, config);
     });
   }
+  private inbox(name: string) {
+    const generation = this.stateFile().generation;
+    return join(this.root, "mailbox", generation ? slug(generation) : "", slug(name));
+  }
   async send(mail: Mail) {
-    const config = readJson<{ lead?: string; members: Record<string, string> }>(this.file, { members: {} });
+    const config = this.stateFile();
     const recipient =
       mail.to_agent === config.lead
         ? "lead"
@@ -55,7 +92,7 @@ export class Team {
     for (const to of targets) {
       if (to !== "lead" && !Object.hasOwn(config.members, to)) throw Error("Unknown teammate " + to);
       const id = randomUUID();
-      save(join(this.root, "mailbox", slug(to), Date.now() + "_" + id + ".json"), {
+      save(join(this.inbox(to), Date.now() + "_" + id + ".json"), {
         ...mail,
         id,
         to_agent: to,
@@ -65,7 +102,7 @@ export class Team {
     return targets;
   }
   consume(name: string) {
-    const dir = join(this.root, "mailbox", slug(name));
+    const dir = this.inbox(name);
     if (!existsSync(dir)) return [];
     return readdirSync(dir)
       .filter((f) => f.endsWith(".json"))
@@ -98,7 +135,36 @@ export class Supervisor {
   readonly children = new Map<string, Worker>();
   readonly jobs = new Set<Promise<void>>();
   readonly notices: string[] = [];
-  private original: string;
+  original: string;
+  private busy = new Set<string>();
+  private ordinary = new Set<Promise<void>>();
+  private resumed = false;
+  restore(name: string, prior: string) {
+    const team = new Team(this.p.config.state, name);
+    if (!existsSync(team.file) || team.stateFile().lead !== this.p.id) {
+      this.tasks.listId = prior;
+      return;
+    }
+    this.team = team;
+    this.p.teamLead = true;
+    this.original = prior;
+    this.resumed = true;
+  }
+  async start() {
+    if (this.team && this.resumed) {
+      await this.team.release(this.tasks);
+      this.resumed = false;
+    }
+  }
+  get active() {
+    return this.busy.size;
+  }
+  get members() {
+    return this.team ? this.team.stateFile().members : {};
+  }
+  private async idle() {
+    while (this.busy.size && !this.closing) await sleep(50);
+  }
   private closing = false;
   constructor(
     readonly p: Policy,
@@ -125,9 +191,11 @@ export class Supervisor {
     await Promise.allSettled(this.jobs);
   }
   async wait() {
-    if (!this.team) await Promise.allSettled(this.jobs);
+    await Promise.allSettled(this.ordinary);
+    await this.idle();
   }
   private async run(child: Worker, prompt: string, name: string, team?: Team, signal?: AbortSignal) {
+    this.busy.add(child.id);
     const abort = () => child.abort();
     signal?.addEventListener("abort", abort, { once: true });
     try {
@@ -136,6 +204,7 @@ export class Supervisor {
       for (let i = 0; i < 50 && !this.closing; i++) {
         signal?.throwIfAborted();
         if (prompt) {
+          this.busy.add(child.id);
           output = await child.turn(prompt);
           if (!team) return output;
           await team.send({
@@ -165,14 +234,20 @@ export class Supervisor {
               '", status="completed").';
             break;
           }
+          this.busy.delete(child.id);
           await sleep(350);
         }
       }
       return output;
     } finally {
       signal?.removeEventListener("abort", abort);
+      this.busy.delete(child.id);
       this.children.delete(child.id);
-      await child.close();
+      try {
+        await child.close();
+      } finally {
+        if (team) await team.release(child.tasks, name, child.id);
+      }
     }
   }
   tools() {
@@ -223,7 +298,8 @@ export class Supervisor {
         "Stop this session's team and disband it. Keep task history.",
         z.object({ team_name: str }),
         async (a) => {
-          if (!this.team || this.team.name !== a.team_name) throw Error("Not your active team");
+          if (!this.team || this.team.name !== a.team_name || this.team.stateFile().lead !== this.p.id)
+            throw Error("Not your active team");
           await this.close();
           unlinkSync(this.team.file);
           this.closing = false;
@@ -271,6 +347,10 @@ export class Supervisor {
               this.p.emit("status", { status: "agent_failed", metadata: { ...info, error: errorText(e) } });
             })
             .finally(() => this.jobs.delete(done));
+          if (!team) {
+            this.ordinary.add(done);
+            void done.finally(() => this.ordinary.delete(done));
+          }
           this.jobs.add(done);
           return { ...info, background: true };
         },

@@ -13,6 +13,9 @@ export interface Snapshot {
   updated_at: number;
   message_count: number;
   task_list_id?: string;
+  team_name?: string;
+  team_role?: "lead" | "teammate";
+  original_task_list_id?: string;
   permission_mode?: Mode;
   loaded_skills?: string[];
   version?: number;
