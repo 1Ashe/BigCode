@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, relative, resolve, join } from "node:path";
 import glob from "fast-glob";
 import { z } from "zod";
-import { atomic, canonical, hash, inside } from "./files.js";
+import { atomic, canonical, hash, inside, locked } from "./files.js";
 import { str, result, tool, type Policy } from "./tools.js";
 import { runProcess, shellCommand } from "./process.js";
 
@@ -15,6 +15,35 @@ function file(path: string) {
 }
 export function fileTools(p: Policy) {
   const snapshots = new Map<string, string>();
+  // Serialize the read/compare/replace sequence across in-process and pane workers.
+  function mutate<T>(name: string, signal: AbortSignal | undefined, fn: (path: string) => T) {
+    const path = p.path(name);
+    const key = hash(process.platform === "win32" ? path.toLowerCase() : path);
+    return locked(join(p.config.state, "file-locks", key), () => {
+      signal?.throwIfAborted();
+      if (p.path(name) !== path) throw Error("File target changed while waiting for lock");
+      return fn(path);
+    });
+  }
+  const ranges = new Map<string, { digest: string; spans: [number, number][] }>();
+  function record(path: string, text: string, offset: number, end: number, total: number, visible: boolean) {
+    const digest = hash(text);
+    const prior = ranges.get(path);
+    if (snapshots.get(path) === digest && visible) return;
+    snapshots.delete(path);
+    const spans = prior?.digest === digest ? prior.spans : [];
+    if (visible && end > offset) spans.push([offset, end]);
+    spans.sort((a, b) => a[0] - b[0]);
+    let cursor = 0;
+    for (const [first, last] of spans) {
+      if (first > cursor) break;
+      cursor = Math.max(last, cursor);
+    }
+    if (cursor >= total) {
+      snapshots.set(path, digest);
+      ranges.delete(path);
+    } else ranges.set(path, { digest, spans });
+  }
   function current(path: string) {
     const text = file(path);
     if (hash(text) !== snapshots.get(path))
@@ -26,6 +55,7 @@ export function fileTools(p: Policy) {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, text, { flag: "wx" });
     } else atomic(path, text);
+    ranges.delete(path);
     snapshots.set(path, hash(text));
     return { path, bytes: Buffer.byteLength(text) };
   }
@@ -53,7 +83,7 @@ export function fileTools(p: Policy) {
     tool(
       "Read",
       "read",
-      "Read UTF-8 file with zero-based offset and optional line limit.",
+      "Read UTF-8 with zero-based offset and optional line limit. Read all lines in smaller ranges if truncated before editing.",
       z.object({
         file_path: str,
         offset: z.int().nonnegative().optional(),
@@ -62,14 +92,15 @@ export function fileTools(p: Policy) {
       ({ file_path, offset, limit }) => {
         const path = p.path(file_path),
           text = file(path);
-        if (offset !== undefined || limit !== undefined) snapshots.delete(path);
-        else snapshots.set(path, hash(text));
-        offset ??= 0;
-        return text
-          .split(/\r?\n/)
-          .slice(offset, limit ? offset + limit : undefined)
-          .map((s, i) => String((offset ?? 0) + i + 1) + "\t" + s)
+        const lines = text.split(/\r?\n/);
+        const start = offset ?? 0;
+        const end = Math.min(lines.length, start + (limit ?? lines.length));
+        const output = lines
+          .slice(start, end)
+          .map((s, i) => String(start + i + 1) + "\t" + s)
           .join("\n");
+        record(path, text, start, end, lines.length, output.length <= 24000);
+        return output;
       },
     ),
     tool(
@@ -77,12 +108,12 @@ export function fileTools(p: Policy) {
       "write",
       "Create a file or overwrite one you have read.",
       z.object({ file_path: str, content: z.string() }),
-      (a) => {
-        const path = p.path(a.file_path),
-          create = !existsSync(path);
-        if (!create) current(path);
-        return store(path, a.content, create);
-      },
+      (a, signal) =>
+        mutate(a.file_path, signal, (path) => {
+          const create = !existsSync(path);
+          if (!create) current(path);
+          return store(path, a.content, create);
+        }),
     ),
     tool(
       "Edit",
@@ -94,16 +125,16 @@ export function fileTools(p: Policy) {
         new_string: z.string(),
         replace_all: z.boolean().optional(),
       }),
-      (a) => {
-        const path = p.path(a.file_path),
-          text = current(path);
-        const adapt = (s: string) => (text.includes("\r\n") ? s.replace(/\r?\n/g, "\r\n") : s);
-        const parts = text.split(adapt(a.old_string));
-        if (parts.length < 2) throw Error("No exact match");
-        if (parts.length > 2 && !a.replace_all)
-          throw Error("Ambiguous match. Supply more context or replace_all");
-        return { ...store(path, parts.join(adapt(a.new_string))), replacements: parts.length - 1 };
-      },
+      (a, signal) =>
+        mutate(a.file_path, signal, (path) => {
+          const text = current(path);
+          const adapt = (s: string) => (text.includes("\r\n") ? s.replace(/\r?\n/g, "\r\n") : s);
+          const parts = text.split(adapt(a.old_string));
+          if (parts.length < 2) throw Error("No exact match");
+          if (parts.length > 2 && !a.replace_all)
+            throw Error("Ambiguous match. Supply more context or replace_all");
+          return { ...store(path, parts.join(adapt(a.new_string))), replacements: parts.length - 1 };
+        }),
     ),
     tool(
       "Glob",

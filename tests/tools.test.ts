@@ -188,3 +188,30 @@ it("archives long results and leaves a readable reference", () => {
   const path = preview.match(/Full output: ([^\]]+)/)![1];
   expect(readFileSync(path, "utf8")).toHaveLength(100000);
 });
+it("requires all lines of a truncated read, even when read in overlapping chunks", async () => {
+  const { dir, run } = setup({ permissions: { mode: "acceptEdits" } });
+  const file_path = join(dir, "large");
+  writeFileSync(file_path, Array.from({ length: 3000 }, (_, n) => "line " + n).join("\n"));
+  await run("Read", { file_path });
+  const overwrite = () => run("Write", { file_path, content: "done" });
+  await expect(overwrite()).rejects.toThrow("unread");
+  await run("Read", { file_path, offset: 1501 });
+  await run("Read", { file_path, offset: 0, limit: 1500 });
+  await expect(overwrite()).rejects.toThrow("unread");
+  await run("Read", { file_path, offset: 1490, limit: 20 });
+  await overwrite();
+  expect(readFileSync(file_path, "utf8")).toBe("done");
+});
+it("only one competing writer can use the same read snapshot", async () => {
+  const { config, dir } = fixture();
+  const file_path = join(dir, "shared");
+  writeFileSync(file_path, "base");
+  const workers = [new Session(config), new Session(config)];
+  for (const s of workers) await s.tools.find((t) => t.name === "Read")!.execute("read", { file_path });
+  const writes = await Promise.allSettled(
+    workers.map((s, n) =>
+      s.tools.find((t) => t.name === "Write")!.execute("write", { file_path, content: String(n) }),
+    ),
+  );
+  expect(writes.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+});
