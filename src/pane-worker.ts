@@ -54,6 +54,13 @@ async function handle(message: PaneRequest) {
       },
     );
     session.policy.mode = a.mode;
+    session.hooks.prompts.add(
+      "You are " +
+        a.name +
+        " on team " +
+        a.team +
+        ". Claim tasks with TaskUpdate, mark completed work, and send results to lead.",
+    );
     await session.start();
     console.log("BigCode · " + a.name);
     send({ answer: "ready" });

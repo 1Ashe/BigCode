@@ -203,7 +203,7 @@ export function replay(state: string, id: string, connection: Connection) {
   }
   return completeMessages(messages);
 }
-function completeMessages(messages: Message[]): Message[] {
+export function completeMessages(messages: Message[]): Message[] {
   const pending = new Set<string>();
   const restored: Message[] = [];
   let complete = 0;

@@ -2,8 +2,8 @@ import { mkdirSync } from "node:fs";
 import lockfile from "proper-lockfile";
 import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
 import { z } from "zod";
-import { type Config, selectModel } from "./config.js";
-import { History, replay, lookup } from "./history.js";
+import { type Config, type Mode, selectModel } from "./config.js";
+import { History, replay, lookup, completeMessages } from "./history.js";
 import { connect, textOf } from "./model.js";
 import { Context, Planning, extract } from "./context.js";
 import { Extensions, Hooks, type Document } from "./extensions.js";
@@ -35,6 +35,14 @@ interface Options {
   team?: Team;
   member?: string;
   list?: string;
+}
+// A document can narrow inherited permissions, never silently elevate them.
+export function childMode(parent: Mode, requested?: Mode): Mode {
+  if (!requested || parent === "plan" || parent === "dontAsk") return parent;
+  if (requested === "plan" || requested === "dontAsk") return requested;
+  if (parent === "default" || requested === "default") return "default";
+  if (parent === "acceptEdits" || requested === "acceptEdits") return "acceptEdits";
+  return parent;
 }
 export class Session {
   readonly history: History;
@@ -110,7 +118,8 @@ export class Session {
       this.tasks,
       this.ext,
       this.trees,
-      (child, cwd, override, team, member, background) => {
+      (child, cwd, override, team, member, background, fork) => {
+        const mode = childMode(this.policy.mode, child.permissionMode);
         const requested = override ?? child.model;
         const model =
           requested && requested !== "inherit" && (override || config.models.has(requested))
@@ -128,7 +137,7 @@ export class Session {
             type: child.name,
             model,
             list: this.tasks.listId,
-            mode: this.policy.mode,
+            mode,
           });
         const worker = new Session(
           { ...config, cwd, workspace: cwd === config.cwd ? config.workspace : [] },
@@ -138,10 +147,42 @@ export class Session {
             team,
             member: team ? member : undefined,
             list: this.tasks.listId,
-            ask: background ? undefined : opts.ask,
+            ask: background || fork ? undefined : opts.ask,
+            output: (event) => {
+              if (
+                ["permission_requested", "permission_resolved", "tool_started", "tool_completed"].includes(
+                  event.event_type,
+                )
+              )
+                this.emit("status", {
+                  status: "agent_progress",
+                  metadata: {
+                    agent_id: event.session_id,
+                    agent_type: child.name,
+                    activity: event.event_type,
+                    tool_name: event.tool_name,
+                  },
+                });
+            },
           },
         );
-        worker.policy.mode = this.policy.mode;
+        worker.policy.mode = mode;
+        if (fork) {
+          // Exclude the parent's still-pending Agent call from the child's transcript.
+          const past = completeMessages(this.agent.state.messages);
+          worker.replace(structuredClone(past));
+          worker.hooks.prompts.add(
+            "You are a forked worker. Only complete the delegated task and report its result. Do not ask for input or re-delegate.",
+          );
+        }
+        if (team && member)
+          worker.hooks.prompts.add(
+            "You are " +
+              member +
+              " on team " +
+              team.name +
+              ". Claim tasks with TaskUpdate, mark completed work, and send results to lead.",
+          );
         return worker;
       },
       opts.team,
@@ -258,7 +299,11 @@ export class Session {
       if (!child) return true;
       if ((child.tools && !child.tools.includes(t.name)) || child.disallowedTools?.includes(t.name))
         return false;
-      if (["Agent", "TeamCreate", "TeamDelete", "EnterPlanMode", "ExitPlanMode"].includes(t.name))
+      if (
+        ["Agent", "TeamCreate", "TeamDelete", "EnterPlanMode", "ExitPlanMode", "AskUserQuestion"].includes(
+          t.name,
+        )
+      )
         return false;
       if (["Explore", "Plan", "Verification"].includes(child.name))
         return t.kind === "read" || t.name === "SkillLoad";

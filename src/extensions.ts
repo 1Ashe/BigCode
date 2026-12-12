@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import glob from "fast-glob";
 import { z } from "zod";
-import { hook, server, type Config } from "./config.js";
+import { hook, server, modes, type Config } from "./config.js";
 import { confined, read, readJson } from "./files.js";
 import { tool, str, sensitive, matches, result, type Policy, type Params, type Tool } from "./tools.js";
 import { runProcess, shellCommand } from "./process.js";
@@ -12,6 +12,8 @@ import type { Connection } from "./model.js";
 
 const list = z.union([str, str.array()]).transform((x) => (typeof x === "string" ? x.split(/,\s*/) : x));
 const metadata = z.object({
+  permissionMode: z.enum(modes).optional(),
+  isolation: z.enum(["", "worktree"]).optional(),
   mode: z.enum(["inline", "fork"]).default("inline"),
   context: z.enum(["full", "recent", "none"]).default("full"),
   allowedTools: list.optional(),

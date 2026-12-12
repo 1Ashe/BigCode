@@ -131,6 +131,7 @@ type Launch = (
   team?: Team,
   name?: string,
   background?: boolean,
+  fork?: boolean,
 ) => Worker;
 export class Supervisor {
   readonly children = new Map<string, Worker>();
@@ -332,8 +333,9 @@ export class Supervisor {
           if (a.team_name && team?.name !== a.team_name) throw Error("Create the team first");
           const background = !!team || (a.run_in_background ?? doc.background ?? false);
           const name = slug(a.name ?? "worker-" + randomUUID().slice(0, 8));
-          const cwd = a.isolation ? this.trees.create(name) : this.p.cwd;
-          const child = this.launch(doc, cwd, a.model, team, name, background);
+          const fork = !team && !a.subagent_type && this.p.config.settings.fork_enabled;
+          const cwd = a.isolation || doc.isolation === "worktree" ? this.trees.create(name) : this.p.cwd;
+          const child = this.launch(doc, cwd, a.model, team, name, background, fork);
           if (team) await team.register(name, child.id);
           this.children.set(child.id, child);
           const job = this.run(child, a.prompt, name, team, background ? undefined : signal);

@@ -78,6 +78,7 @@ export const server = z.object({
   type: z.string().optional(),
 });
 const settingsSchema = z.object({
+  fork_enabled: z.boolean().default(false),
   teammate_mode: z.enum(["in-process", "tmux", "iterm2"]).default("in-process"),
   default_model: z.string().optional(),
   workspace_roots: strings,
