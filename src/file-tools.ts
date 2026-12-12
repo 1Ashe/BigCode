@@ -1,18 +1,12 @@
-import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname, relative, resolve, join } from "node:path";
+import { existsSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname, relative, join } from "node:path";
 import glob from "fast-glob";
 import { z } from "zod";
 import { atomic, canonical, hash, inside, locked } from "./files.js";
 import { str, result, tool, type Policy } from "./tools.js";
 import { runProcess, shellCommand } from "./process.js";
 
-function file(path: string) {
-  const stats = statSync(path);
-  if (!stats.isFile() || stats.size > 16 * 1024 * 1024) throw Error("Expected a text file up to 16 MiB");
-  const data = readFileSync(path);
-  if (data.includes(0)) throw Error("Binary file");
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
-}
+import { readTextFile as file, search } from "./search.js";
 export function fileTools(p: Policy) {
   const snapshots = new Map<string, string>();
   // Serialize the read/compare/replace sequence across in-process and pane workers.
@@ -153,24 +147,15 @@ export function fileTools(p: Policy) {
       z.object({ pattern: str, path: str.optional(), glob: str.optional(), regex: z.boolean().optional() }),
       async (a, signal) => {
         const paths = await candidates(p.path(a.path ?? "."), a.glob ?? "**/*", signal);
-        const re = a.regex === false ? null : new RegExp(a.pattern, "u");
-        const hits: string[] = [];
-        for (const path of paths) {
-          signal?.throwIfAborted();
-          if (!p.fileAllowed(path, "Grep") || !p.fileAllowed(path, "Read")) continue;
-          let lines: string[];
-          try {
-            lines = file(resolve(path)).split(/\r?\n/);
-          } catch {
-            continue;
-          }
-          for (const [n, s] of lines.entries()) {
-            if (re ? re.test(s) : s.includes(a.pattern))
-              hits.push(relative(p.cwd, path) + ":" + (n + 1) + ":" + s.slice(0, 1000));
-            if (hits.length === 500) return hits;
-          }
-        }
-        return hits;
+        return search(
+          {
+            paths: paths.filter((path) => p.fileAllowed(path, "Grep") && p.fileAllowed(path, "Read")),
+            cwd: p.cwd,
+            pattern: a.pattern,
+            regex: a.regex,
+          },
+          signal,
+        );
       },
     ),
     tool(

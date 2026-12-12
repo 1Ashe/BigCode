@@ -1,3 +1,4 @@
+import { search } from "../src/search.js";
 import { it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -214,4 +215,16 @@ it("only one competing writer can use the same read snapshot", async () => {
     ),
   );
   expect(writes.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+});
+it("cancels and times out expensive searches without losing subsequent results", async () => {
+  const { dir, run } = setup();
+  const path = join(dir, "large.txt");
+  writeFileSync(path, "a".repeat(300) + "!\r\nliteral[");
+  const pattern = "^(a+)+$";
+  await expect(run("Grep", { path, pattern }, AbortSignal.timeout(180))).rejects.toThrow(/Cancelled|aborted/);
+  await expect(search({ paths: [path], cwd: dir, pattern }, undefined, 150)).rejects.toThrow("timed out");
+  await expect(run("Grep", { path, pattern: "[" })).rejects.toThrow(/regular expression/i);
+  expect(JSON.parse(await run("Grep", { path, pattern: "[", regex: false }))).toEqual([
+    "large.txt:2:literal[",
+  ]);
 });
