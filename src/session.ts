@@ -141,7 +141,12 @@ export class Session {
             mode,
           });
         const worker = new Session(
-          { ...config, cwd, workspace: cwd === config.cwd ? config.workspace : [] },
+          {
+            ...config,
+            cwd,
+            repo: cwd === config.cwd ? config.repo : cwd,
+            workspace: cwd === config.cwd ? config.workspace : [],
+          },
           {
             model,
             child,

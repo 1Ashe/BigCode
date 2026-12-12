@@ -229,12 +229,6 @@ export function loadConfig(dir: string, home = process.env.BIGCODE_HOME || join(
   const workspace = settings.workspace_roots.map((s) =>
     realpathSync.native(resolve(cwd, s.replace(/^~(?=[\\/]|$)/, homedir()))),
   );
-  const instructions = [
-    join(repo, "BIGCODE.md"),
-    join(repo, ".bigcode", "BIGCODE.md"),
-    join(home, "BIGCODE.md"),
-    join(cwd, "BIGCODE.md"),
-  ];
   return {
     cwd,
     repo,
@@ -246,7 +240,6 @@ export function loadConfig(dir: string, home = process.env.BIGCODE_HOME || join(
     defaultModel,
     state,
     workspace,
-    instructions: [...new Set(instructions)],
     mcpEnabled,
     servers: mcp.mcpServers,
   };

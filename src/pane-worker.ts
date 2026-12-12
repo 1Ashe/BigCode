@@ -36,7 +36,12 @@ async function handle(message: PaneRequest) {
     const child = new Extensions(config).agents.get(a.type);
     if (!child || config.state !== a.state) throw Error("Teammate configuration changed");
     session = new Session(
-      { ...config, cwd: a.cwd, workspace: a.cwd === config.cwd ? config.workspace : [] },
+      {
+        ...config,
+        cwd: a.cwd,
+        repo: a.cwd === config.cwd ? config.repo : a.cwd,
+        workspace: a.cwd === config.cwd ? config.workspace : [],
+      },
       {
         workerId: message.id,
         model: a.model,
