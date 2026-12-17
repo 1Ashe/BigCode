@@ -1,0 +1,24 @@
+import { it, expect } from "vitest";
+import { join } from "node:path";
+import { fixture } from "./fixture.js";
+import { atomic } from "../src/files.js";
+import { instructions } from "../src/instructions.js";
+import { Session } from "../src/session.js";
+it("resolves nested instructions without crossing the original boundary or recursing forever", () => {
+  const { config, home, dir, root } = fixture();
+  atomic(join(dir, "BIGCODE.md"), "project\n@include docs/guide.md\n@include ../outside.md\n@include .env");
+  atomic(join(dir, "docs", "guide.md"), "guide\n@include ../BIGCODE.md");
+  atomic(join(home, "BIGCODE.md"), "personal\n@include more.md");
+  atomic(join(home, "more.md"), "more preferences");
+  atomic(join(root, "outside.md"), "private");
+  atomic(join(dir, ".env"), "secret");
+  const p = new Session(config).policy;
+  expect(instructions(p)).toContain("guide");
+  expect(instructions(p)).toContain("more preferences");
+  expect(instructions(p)).not.toMatch(/private|secret/);
+  expect(instructions(p)).toContain("cycle");
+  p.cwd = join(root, "other");
+  atomic(join(p.cwd, "BIGCODE.md"), "other checkout");
+  expect(instructions(p)).toContain("other checkout");
+  expect(instructions(p)).not.toContain("guide");
+});
