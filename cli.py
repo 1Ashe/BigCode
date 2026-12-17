@@ -33,6 +33,7 @@ from bigcode.bootstrap import AgentSession, list_sessions, open_mcp
 from bigcode.coding.snapshot import SessionListItem
 from bigcode.connections.config import load_runtime_config
 from bigcode.connections.fs import LocalFileReader
+from bigcode.connections.tls import configure_system_ca_bundle
 from bigcode.connections.diagnostics import probe_provider
 from bigcode.connections.process.sandbox import HostSandbox
 from bigcode.modes.doctor import build_doctor_report, render_doctor_report
@@ -57,6 +58,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     config = load_runtime_config(Path(args.cwd))
+    home = getattr(config, "bigcode_home", None)
+    if home is not None:
+        try:
+            # Antivirus and corporate roots live in the OS store, not in certifi.
+            configure_system_ca_bundle(home)
+        except OSError:
+            pass
     if args.command == "doctor":
         mcp = open_mcp(config)
         try:

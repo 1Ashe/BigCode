@@ -40,8 +40,22 @@ def _retry_after(error: Exception) -> float | None:
         return None
 
 
+def _exception_chain(error: BaseException) -> str:
+    """The SDK keeps its connection detail in ``__cause__``; keep the whole chain."""
+    parts: list[str] = []
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        text = str(current).strip()
+        if text and text not in parts:
+            parts.append(text)
+        current = current.__cause__ or current.__context__
+    return " <- ".join(parts) or error.__class__.__name__
+
+
 @contextmanager
-def sdk_errors(sdk: Any) -> Iterator[None]:
+def sdk_errors(sdk: Any, model: ResolvedModel | None = None) -> Iterator[None]:
     if sdk is None:  # An injected client can run without its SDK installed.
         yield
         return
@@ -54,7 +68,12 @@ def sdk_errors(sdk: Any) -> Iterator[None]:
             str(error), retry_after=_retry_after(error), status_code=getattr(error, "status_code", 429)
         ) from error
     except sdk.APIConnectionError as error:
-        raise NetworkError(str(error)) from error
+        detail = _exception_chain(error)
+        where = f" for {model.ref} at {model.base_url}" if model is not None else ""
+        raise NetworkError(
+            f"Could not connect to the model provider{where}: {detail}. "
+            "Check the network, proxy or TLS certificate and retry."
+        ) from error
     except sdk.APIStatusError as error:
         raise LLMError(str(error), status_code=error.status_code) from error
     except getattr(sdk, "OpenAIError", sdk.APIError) as error:

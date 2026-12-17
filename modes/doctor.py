@@ -363,7 +363,7 @@ async def _check_provider_probe(
         report.add("WARN", "provider", "probe", "provider probe skipped because API key is missing")
         return
     try:
-        await probe(model, timeout=timeout, env=env)
+        await probe_provider(model, timeout=timeout, env=env)
     except Exception as exc:
         report.add("ERROR", "provider", "probe", f"provider request failed: {_format_exception(exc)}")
         return

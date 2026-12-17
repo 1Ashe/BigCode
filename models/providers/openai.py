@@ -126,7 +126,7 @@ class OpenAIClient(LLMClient):
         input_tokens = 0
         output_tokens = 0
 
-        with sdk_errors(openai):
+        with sdk_errors(openai, self.model):
             client = self._get_client()
             kwargs = self._request_kwargs(system_prompt, messages, tools or [])
             response_stream = await client.chat.completions.create(**kwargs)

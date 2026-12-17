@@ -103,7 +103,7 @@ class AnthropicClient(LLMClient):
         thinking: dict[int, dict[str, str]] = {}
         tool_calls: dict[int, dict[str, Any]] = {}
 
-        with sdk_errors(anthropic):
+        with sdk_errors(anthropic, self.model):
             client = self._get_client()
             kwargs = self._request_kwargs(system_prompt, messages, tools or [])
             async with client.messages.stream(**kwargs) as response_stream:

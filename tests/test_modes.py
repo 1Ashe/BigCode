@@ -257,6 +257,22 @@ class ModeTests(unittest.IsolatedAsyncioTestCase):
         session._save_snapshot.assert_called_once()
         ui.print.assert_called_once_with("Compacted context: 100 -> 50 tokens (12.5%)")
 
+    async def test_doctor_probe_calls_the_provider_probe_it_was_given(self):
+        from bigcode.modes.doctor import DoctorReport, _check_provider_probe
+
+        calls = []
+
+        async def fake_probe(model, *, timeout, env):
+            calls.append((model, timeout, env))
+            return {}
+
+        model = SimpleNamespace(api_key_env=None, default_headers={}, protocol="anthropic")
+        report = DoctorReport(probe_enabled=True, active_model_ref="demo:model")
+        await _check_provider_probe(model, report, probe=True, timeout=5.0, env={}, probe_provider=fake_probe)
+
+        self.assertEqual(calls, [(model, 5.0, {})])
+        self.assertEqual([(item.status, item.name) for item in report.items], [("OK", "probe")])
+
     def test_cli_reports_errors_and_lists_sessions_without_model_access(self):
         with patch("bigcode.cli.load_runtime_config", return_value=SimpleNamespace(project_state_dir=self.home)), \
              patch("bigcode.cli.AgentSession", return_value=SimpleNamespace(team_role=None)), \

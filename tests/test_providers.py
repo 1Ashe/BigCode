@@ -172,6 +172,40 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.raw, data)
                 self.assertEqual(post.await_args.kwargs["json"]["system"], "system")
 
+    def test_connection_errors_keep_the_provider_and_endpoint(self):
+        from bigcode.models.errors import NetworkError
+        from bigcode.models.providers._common import sdk_errors
+
+        class FakeSDK:
+            class AuthenticationError(Exception):
+                pass
+
+            class RateLimitError(Exception):
+                pass
+
+            class APIConnectionError(Exception):
+                pass
+
+            class APIStatusError(Exception):
+                pass
+
+            class APIError(Exception):
+                pass
+
+        with self.assertRaises(NetworkError) as caught:
+            with sdk_errors(FakeSDK, model("anthropic")):
+                try:
+                    raise RuntimeError("certificate verify failed: self-signed certificate in certificate chain")
+                except RuntimeError as cause:
+                    raise FakeSDK.APIConnectionError("Connection error.") from cause
+
+        message = str(caught.exception)
+        self.assertIn("fake/test", message)
+        self.assertIn("https://example.invalid", message)
+        self.assertIn("Connection error.", message)
+        self.assertIn("self-signed certificate in certificate chain", message)
+        self.assertIn("retry", message)
+
     def test_factory_and_legacy_imports(self):
         from bigcode.models import client
 

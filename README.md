@@ -188,3 +188,10 @@ python -m unittest discover -s tests -v
 ```bash
 python cli.py --help
 ```
+
+## TLS 与杀毒软件
+
+在 Windows 上，BigCode 启动时会把 `certifi` 的根证书与本机 Windows 证书存储合并，写入 `BIGCODE_HOME/ca-bundle.pem`，并通过 `SSL_CERT_FILE` 让 HTTP 客户端使用它。这样 Kaspersky、Zscaler 等杀毒软件或公司代理的 TLS 拦截证书（系统已信任，但不在 certifi 里）也能正常工作，避免 `SELF_SIGNED_CERT_IN_CHAIN`。
+
+* `BIGCODE_SYSTEM_CAS=0`：只使用 certifi，不合并系统证书。
+* `SSL_CERT_FILE`：如果已设置，BigCode 尊重你指定的 bundle，不再自动生成。
