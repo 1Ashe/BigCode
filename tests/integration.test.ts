@@ -1,9 +1,9 @@
 import { it, expect } from "vitest";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { Session, type Event } from "../src/session.js";
+import { Session, type Event } from "@bigcode/runtime";
 import { endpoint, fixture } from "./fixture.js";
-import { hasSandbox } from "../src/process.js";
+import { hasSandbox } from "@bigcode/core";
 
 it("discovers and invokes an MCP tool over stdio, then disconnects", async () => {
   const api = await endpoint("openai", (_, n) =>

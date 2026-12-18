@@ -1,9 +1,9 @@
 import { it, expect } from "vitest";
 import { join } from "node:path";
 import { fixture } from "./fixture.js";
-import { atomic } from "../src/files.js";
-import { instructions } from "../src/instructions.js";
-import { Session } from "../src/session.js";
+import { atomic } from "@bigcode/core";
+import { instructions } from "@bigcode/runtime";
+import { Session } from "@bigcode/runtime";
 it("resolves nested instructions without crossing the original boundary or recursing forever", () => {
   const { config, home, dir, root } = fixture();
   atomic(join(dir, "BIGCODE.md"), "project\n@include docs/guide.md\n@include ../outside.md\n@include .env");

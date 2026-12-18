@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
-import { Session, childMode } from "../src/session.js";
-import { atomic } from "../src/files.js";
+import { Session, childMode } from "@bigcode/runtime";
+import { atomic } from "@bigcode/core";
 import { join } from "node:path";
 import { fixture, endpoint } from "./fixture.js";
 import { execFileSync } from "node:child_process";

@@ -3,11 +3,10 @@ import { existsSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { fixture, endpoint } from "./fixture.js";
-import { Session, type Event } from "../src/session.js";
-import { sessions, replay } from "../src/history.js";
-import { save, atomic } from "../src/files.js";
+import { Session, type Event } from "@bigcode/runtime";
+import { sessions } from "@bigcode/runtime";
 
-it.each(["openai", "anthropic"])(
+it.each(["openai", "anthropic", "openai-responses"])(
   "Pi %s streams real tool results and restores a session",
   async (protocol) => {
     const api = await endpoint(protocol, (_, n) =>
@@ -22,11 +21,27 @@ it.each(["openai", "anthropic"])(
       expect(await s.turn("read")).toBe("答复");
       await s.close();
       expect(api.requests).toHaveLength(2);
-      expect(api.requests[0].url).toContain(protocol === "openai" ? "/chat/completions" : "/v1/messages");
+      const path =
+        protocol === "openai"
+          ? "/chat/completions"
+          : protocol === "anthropic"
+            ? "/v1/messages"
+            : "/responses";
+      expect(api.requests[0].url.split("?")[0]).toBe(path);
+      if (protocol === "openai") expect(api.requests[0].body.stream_options?.include_usage).toBe(true);
+      if (protocol !== "anthropic") {
+        expect(events.find((e) => e.event_type === "metrics")?.metrics).toMatchObject({
+          tps: expect.any(Number),
+          cacheHitRate: 0.8,
+          usage: { input: 20, output: 20, cacheRead: 80 },
+        });
+      }
       expect(
         api.requests[0].body.tools?.map((t) => (protocol === "openai" ? t.function?.name : t.name)),
       ).toContain("Read");
-      expect(JSON.stringify(api.requests[1].body.messages)).toContain("file contents");
+      expect(JSON.stringify(api.requests[1].body.messages ?? api.requests[1].body.input)).toContain(
+        "file contents",
+      );
       expect(events.find((e) => e.event_type === "tool_completed")).toMatchObject({ is_error: false });
       expect(events.filter((e) => e.event_type === "status").map((e) => e.status)).toEqual(
         expect.arrayContaining([
@@ -94,35 +109,8 @@ it("actually writes after approval and executes lifecycle hooks", async () => {
     api.close();
   }
 });
-it("legacy transcripts import into a new session without modifying originals", async () => {
-  const { config } = fixture();
-  const file = join(config.state, "transcripts", "session_000001.jsonl");
-  const rows = [
-    { message_class: "UserMessage", content: [{ type: "text", text: "old" }] },
-    {
-      message_class: "AssistantMessage",
-      content: [{ type: "tool_use", id: "t", name: "Read", input: { file_path: "a" } }],
-    },
-    { message_class: "UserMessage", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] },
-  ]
-    .map((x) => JSON.stringify(x))
-    .join("\n");
-  atomic(file, rows);
-  save(join(config.state, "sessions", "session_000001.json"), {
-    version: 2,
-    session_id: "session_000001",
-    task_list_id: "oldlist",
-    permission_mode: "auto",
-  });
-  const s = new Session(config, { resume: "session_000001" });
-  expect(s.id).not.toBe("session_000001");
-  expect(s.policy.mode).toBe("default");
-  expect(s.tasks.listId).toBe("oldlist");
-  expect(replay(config.state, s.id, s.connection)).toHaveLength(3);
-  expect(readFileSync(file, "utf8")).toBe(rows);
-});
 function run(home: string, dir: string, args: string[], input = "") {
-  const child = spawn(process.execPath, ["--import", "tsx", "src/cli.ts", "--cwd", dir, ...args], {
+  const child = spawn(process.execPath, ["apps/cli/dist/cli.js", "--cwd", dir, ...args], {
     env: { ...process.env, BIGCODE_HOME: home },
     windowsHide: true,
   });

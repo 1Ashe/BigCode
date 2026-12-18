@@ -1,40 +1,27 @@
 {
-  "name": "bigcode",
+  "name": "@bigcode/monorepo",
+  "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "BigCode terminal coding agent powered by Pi",
+  "description": "BigCode terminal coding agent monorepo",
   "engines": {
     "node": ">=22.19.0"
   },
   "packageManager": "pnpm@10.30.2",
-  "bin": {
-    "bigcode": "dist/cli.js"
-  },
-  "files": [
-    "dist",
-    "resources"
-  ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "dev": "tsx src/cli.ts",
-    "test": "vitest run",
-    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "prepack": "pnpm build"
-  },
-  "dependencies": {
-    "@earendil-works/pi-agent-core": "1.10.0",
-    "@earendil-works/pi-ai": "1.10.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "commander": "^14.0.3",
-    "fast-glob": "^3.3.3",
-    "ipaddr.js": "^2.5.0",
-    "picomatch": "^4.0.7",
-    "proper-lockfile": "^4.1.2",
-    "turndown": "^7.2.5",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "build": "tsc --build tsconfig.json && pnpm --filter @bigcode/web build",
+    "clean": "tsc --build tsconfig.json --clean && pnpm --filter @bigcode/web clean",
+    "dev": "pnpm --filter bigcode build && tsx apps/cli/src/cli.ts",
+    "dev:web": "pnpm --filter @bigcode/runtime build && pnpm --filter @bigcode/web dev",
+    "start": "node apps/cli/dist/cli.js",
+    "start:web": "pnpm --filter @bigcode/web start",
+    "test": "pnpm build && vitest run",
+    "check": "tsc --build tsconfig.json && tsc --noEmit -p tsconfig.test.json && pnpm --filter @bigcode/web check"
   },
   "devDependencies": {
+    "@bigcode/core": "workspace:*",
+    "@bigcode/runtime": "workspace:*",
+    "@earendil-works/pi-ai": "1.10.0",
     "@types/node": "^24.19.5",
     "@types/picomatch": "4.0.3",
     "@types/proper-lockfile": "4.1.4",

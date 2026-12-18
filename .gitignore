@@ -1,8 +1,8 @@
 node_modules/
 dist/
+dist-server/
 coverage/
 *.tsbuildinfo
 .bigcode/
 .env
-__pycache__/
-*.egg-info/
+.dsh-acl-recovery/

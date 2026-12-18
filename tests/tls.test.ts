@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import tls from "node:tls";
-import { configureTls } from "../src/tls.js";
+import { configureTls } from "@bigcode/core";
 
 function setup(platform = "win32", env: Record<string, string> = {}, execArgv: string[] = []) {
   vi.stubGlobal("process", { ...process, platform, env, execArgv });
@@ -21,9 +21,15 @@ it("adds trusted Windows roots while keeping existing and extra roots", () => {
   expect(set).toHaveBeenCalledWith(["bundled", "common", "extra", "windows"]);
 });
 
-it("leaves other platforms and explicit trust choices alone", () => {
+it("adds Linux system roots for WSL and other Linux terminals", () => {
+  const set = setup("linux");
+  configureTls();
+  expect(set).toHaveBeenCalledWith(["bundled", "common", "extra", "windows"]);
+});
+
+it("leaves unsupported platforms and explicit trust choices alone", () => {
   for (const set of [
-    () => setup("linux"),
+    () => setup("darwin"),
     () => setup("win32", { NODE_USE_SYSTEM_CA: "0" }),
     () => setup("win32", { NODE_OPTIONS: "--use-bundled-ca" }),
     () => setup("win32", {}, ["--use-openssl-ca"]),

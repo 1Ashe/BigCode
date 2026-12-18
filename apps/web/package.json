@@ -1,0 +1,31 @@
+{
+  "name": "@bigcode/web",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "React chat interface for the BigCode coding agent",
+  "scripts": {
+    "build": "tsc --build tsconfig.server.json && vite build && tsc --noEmit -p tsconfig.app.json",
+    "check": "tsc --build tsconfig.server.json && tsc --noEmit -p tsconfig.app.json",
+    "clean": "tsc --build tsconfig.server.json --clean && node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "dev": "vite --host 127.0.0.1",
+    "start": "node dist-server/index.js"
+  },
+  "dependencies": {
+    "@bigcode/core": "workspace:*",
+    "@bigcode/runtime": "workspace:*",
+    "lucide-react": "^1.17.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.2.16",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.2",
+    "jsdom": "^31.3.0",
+    "vite": "^8.4.2"
+  }
+}

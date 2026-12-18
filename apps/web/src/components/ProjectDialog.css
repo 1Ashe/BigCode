@@ -1,0 +1,144 @@
+.dialog-backdrop {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: grid;
+  padding: 24px;
+  background: rgb(17 22 32 / 42%);
+  backdrop-filter: blur(4px);
+  place-items: center;
+}
+
+.project-dialog {
+  width: min(100%, 470px);
+  padding: 24px;
+  background: #fff;
+  border: 1px solid #e6e3ef;
+  border-radius: 18px;
+  box-shadow: 0 24px 80px rgb(24 21 50 / 20%);
+}
+
+.dialog-header,
+.dialog-header > div,
+.dialog-actions {
+  display: flex;
+  align-items: center;
+}
+
+.dialog-header {
+  margin-bottom: 22px;
+  justify-content: space-between;
+}
+
+.dialog-header > div {
+  color: #6c5ce7;
+  gap: 9px;
+}
+
+.dialog-header h2 {
+  margin: 0;
+  color: #343946;
+  font-size: 18px;
+}
+
+.dialog-close {
+  display: grid;
+  padding: 5px;
+  color: #8a8f9d;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  place-items: center;
+}
+
+.project-dialog form,
+.project-dialog label {
+  display: flex;
+  flex-direction: column;
+}
+
+.project-dialog label {
+  margin-bottom: 17px;
+  color: #565d6c;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 8px;
+}
+
+.project-dialog input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  color: #343946;
+  font-size: 13px;
+  background: #fafafd;
+  border: 1px solid #dddfe8;
+  border-radius: 9px;
+  outline: none;
+}
+
+.project-dialog input:focus {
+  border-color: #a99bec;
+  box-shadow: 0 0 0 3px rgb(108 92 231 / 9%);
+}
+
+.project-dialog label small {
+  color: #9297a4;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.dialog-actions {
+  margin-top: 22px;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.primary-button,
+.secondary-button {
+  display: inline-flex;
+  min-height: 36px;
+  padding: 0 15px;
+  border-radius: 9px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.primary-button {
+  color: #fff;
+  background: #6c5ce7;
+  border: 1px solid #6c5ce7;
+}
+
+.primary-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.secondary-button {
+  color: #626879;
+  background: #fff;
+  border: 1px solid #dddfe8;
+}
+
+.dialog-error {
+  margin: 0;
+  padding: 9px 11px;
+  color: #a64c55;
+  font-size: 11px;
+  background: #fff2f3;
+  border-radius: 8px;
+}
+
+@media (max-width: 520px) {
+  .dialog-backdrop {
+    padding: 14px;
+  }
+
+  .project-dialog {
+    padding: 20px;
+  }
+}

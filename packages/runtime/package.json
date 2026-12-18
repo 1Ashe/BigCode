@@ -1,0 +1,41 @@
+{
+  "name": "@bigcode/runtime",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Session runtime, extensions and agent tools for BigCode",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "resources"
+  ],
+  "scripts": {
+    "build": "tsc --build tsconfig.json",
+    "prepack": "pnpm build"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@bigcode/core": "workspace:*",
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "fast-glob": "^3.3.3",
+    "ipaddr.js": "^2.5.0",
+    "proper-lockfile": "^4.1.2",
+    "turndown": "^7.2.5",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}
