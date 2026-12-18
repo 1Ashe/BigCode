@@ -2,10 +2,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { errorText } from "./files.js";
+import { errorText } from "@bigcode/core";
 import type { Extensions } from "./extensions.js";
 import { z } from "zod";
-import { result, type Tool, tool, str } from "./tools.js";
+import { result, type Tool, tool, str } from "@bigcode/core";
 
 const clean = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, "_");
 export class Mcp {

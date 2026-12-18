@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import tls from "node:tls";
-import { configureTls } from "../src/tls.js";
+import { configureTls } from "../apps/cli/src/tls.js";
 
 function setup(platform = "win32", env: Record<string, string> = {}, execArgv: string[] = []) {
   vi.stubGlobal("process", { ...process, platform, env, execArgv });

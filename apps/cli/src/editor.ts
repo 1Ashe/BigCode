@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { stdin } from "node:process";
-import { canonical } from "./files.js";
+import { canonical } from "@bigcode/core";
 
 // Respect quoted editor paths and options without passing the file through a shell.
 export function editorArgs(command: string, path: string) {

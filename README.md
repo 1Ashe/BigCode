@@ -9,7 +9,7 @@ BigCode 是一个 TypeScript 编写的终端编程助手。它使用 [Pi Agent C
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-node dist/cli.js --help
+node apps/cli/dist/cli.js --help
 ```
 
 在 `~/.bigcode/models.json` 中配置模型。以下示例使用 Anthropic 兼容的 DeepSeek 端点。将密钥放在环境变量 `DEEPSEEK_API_KEY` 中。
@@ -37,19 +37,19 @@ node dist/cli.js --help
 OpenAI Chat Completions 兼容服务使用 `"protocol": "openai"`，把 `base_url` 设为服务的 API 根路径，例如 `https://api.openai.com/v1`。模型选择顺序为 `--model`、`BIGCODE_MODEL`、settings 中的默认值、模型注册表中的默认值。
 
 ```sh
-node dist/cli.js doctor --no-probe
-node dist/cli.js
-node dist/cli.js run "分析仓库结构" --non-interactive
-node dist/cli.js run "列出测试" --cwd . --event-stream jsonl
-node dist/cli.js resume
-node dist/cli.js resume <session_id>
+node apps/cli/dist/cli.js doctor --no-probe
+node apps/cli/dist/cli.js
+node apps/cli/dist/cli.js run "分析仓库结构" --non-interactive
+node apps/cli/dist/cli.js run "列出测试" --cwd . --event-stream jsonl
+node apps/cli/dist/cli.js resume
+node apps/cli/dist/cli.js resume <session_id>
 ```
 
 Windows 上，如果终端尚未继承新设置的密钥变量，BigCode 会在仅使用默认 `~/.bigcode/models.json` 时，读取对应的 Windows 用户级变量。当前进程中显式设置的值优先，空值会阻止回退。项目提供了非空 `models.json` 或使用自定义配置目录时，请在启动终端中设置变量。
 
 Windows 版启动时会将系统信任的根证书加入 BigCode 进程的 Node.js 默认证书列表，兼容本机安全软件或企业代理的 HTTPS 检查。仍会校验证书链和主机名。若要保留 Node.js 原有的信任设置，启动前在 PowerShell 中执行 `$env:NODE_USE_SYSTEM_CA = '0'`。
 
-开发时可使用 `pnpm dev`。运行 `npm install -g .` 可将构建好的入口注册为 `bigcode`。不带参数时启动 REPL。可输入 `/help`、`/status`、`/plan`、`/permission`、`/session`、`/compact`、`/skill`、`/memory`、`/mcp`、`/worktree` 和 `/exit`。按 Tab 补全命令或技能，用上下方向键浏览项目历史。Esc 或 Ctrl+C 可取消正在进行的请求。Grep 搜索的匹配阶段限时 30 秒，搜索普通文本可以使用 `regex: false`。
+开发时可使用 `pnpm dev`，构建后也可通过 `pnpm start` 启动。不带参数时启动 REPL。可输入 `/help`、`/status`、`/plan`、`/permission`、`/session`、`/compact`、`/skill`、`/memory`、`/mcp`、`/worktree` 和 `/exit`。按 Tab 补全命令或技能，用上下方向键浏览项目历史。Esc 或 Ctrl+C 可取消正在进行的请求。Grep 搜索的匹配阶段限时 30 秒，搜索普通文本可以使用 `regex: false`。
 
 - `/plan open` 在交互终端里通过 `VISUAL` 或 `EDITOR` 打开计划文件。`/permission default` 可手动返回默认权限模式。
 - `/status` 显示当前模型、工作目录、权限、团队和用量。`/session` 显示会话 ID 和日志路径。
@@ -81,8 +81,8 @@ Windows 版启动时会将系统信任的根证书加入 BigCode 进程的 Node.
 ## 会话和扩展
 
 - 项目数据保存在 `BIGCODE_HOME/projects/<项目标识>/`。会话以 JSONL 追加记录，压缩后追加检查点，`compact.auto_max_failures` 默认将自动压缩连续失败次数限制为 3 次。终端输入历史存放在 `repl_history`，请避免在对话中输入密钥。工具长输出保存到 `tool-results`。这些文件可能包含项目内容，请按敏感数据保管。
-- `resume` 可以读取 Python 版会话。首次导入会建立新 ID，保留原始快照和日志。恢复时使用当前权限配置，保留计划模式，编辑现有文件仍需重新读取。任务列表可由 `BIGCODE_TASK_LIST_ID` 指定。避免用两个版本同时写入同一任务列表。
-- 将技能放在 `skills/<name>/SKILL.md`，将 Agent 定义放在 `agents/*.md`。内置资源位于 `resources/`。技能可以声明 `mode: fork`、`context: full|recent|none` 和 `allowedTools`。技能目录的 `tool.json` 支持单个或多个工具定义，实现在 `references/<工具名>.mjs` 中导出 `execute(args, signal)`。原 Python 扩展脚本需迁移到 JS 或可由 Node 加载的 TS。
+- `resume` 仅恢复当前 TypeScript v3 会话。恢复时使用当前权限配置，保留计划模式，编辑现有文件仍需重新读取。任务列表可由 `BIGCODE_TASK_LIST_ID` 指定。避免同时写入同一任务列表。
+- 将技能放在 `skills/<name>/SKILL.md`，将 Agent 定义放在 `agents/*.md`。内置资源位于 `packages/runtime/resources/`。技能可以声明 `mode: fork`、`context: full|recent|none` 和 `allowedTools`。技能目录的 `tool.json` 支持单个或多个工具定义，实现在 `references/<工具名>.mjs` 中导出 `execute(args, signal)`。扩展工具使用 JS 或可由 Node 加载的 TS。
 - 插件清单位于 `plugin/<name>/.bigcode-plugin/plugin.json` 或 `.codex-plugin/plugin.json`。支持 skills、agents、hooks 和 mcpServers。工作区的命令钩子会在本机执行。
 - 子 Agent 有独立 Pi 会话、工具过滤和可选 Git 工作树。默认关闭 `fork_enabled`。开启后，未指定类型的普通子 Agent 可继承已完成的对话轮次，正在执行的工具调用会被排除。
 - 团队通过文件邮箱和共享任务列表协作。退出主进程时停止后台成员。默认的 `teammate_mode` 为 `in-process`，Windows 原生终端请使用此模式。在 Linux 或 WSL 的 tmux 会话里可以设为 `tmux`。在装有 `it2` 的 macOS iTerm2 环境里可以设为 `iterm2`，该模式尚未在 macOS 上实测。
@@ -104,13 +104,27 @@ Windows 版启动时会将系统信任的根证书加入 BigCode 进程的 Node.
 
 请用 `/mcp discover` 返回的完整工具名替换示例值。调用会检查 `WebSearch` 和对应 MCP 工具的权限。
 
+## Monorepo 结构
+
+项目使用 pnpm workspace，依赖方向保持单向：`apps/cli` → `packages/runtime` → `packages/core`。CLI 也可以直接使用 core，禁止下层包反向引用上层包。
+
+| 目录               | 包名               | 职责                                                         |
+| ------------------ | ------------------ | ------------------------------------------------------------ |
+| `apps/cli`         | `bigcode`          | 命令行入口、REPL、诊断、编辑器和终端交互                     |
+| `packages/runtime` | `@bigcode/runtime` | 会话、上下文、扩展、团队协作和工具实现；内置资源也随此包发布 |
+| `packages/core`    | `@bigcode/core`    | 配置、文件、模型连接、权限、进程和搜索等基础能力             |
+
+根目录只负责统一构建、检查和测试，不再是可发布应用。三个包均使用 TypeScript 项目引用，根目录 `pnpm build` 会按依赖顺序生成 ESM 和类型声明。开发时可用 `pnpm --filter bigcode build` 只构建 CLI 及其依赖。
+
+发布时需按 `@bigcode/core`、`@bigcode/runtime`、`bigcode` 的顺序发布同版本包；安装已发布产物使用 `npm install -g bigcode`。workspace 内的 `workspace:*` 依赖会在打包时转换为对应版本，不能只发布 CLI 而遗漏两个依赖包。
+
 ## 开发与验证
 
 ```sh
 pnpm check
 pnpm test
 pnpm build
-npm pack --dry-run
+node apps/cli/dist/cli.js --help
 ```
 
 测试使用临时目录、本地 SSE 模型端点、真实 Git 工作树及本地 MCP 进程，无需真实 API 密钥。Linux 沙箱测试在 bubblewrap 可用时运行。tmux 集成测试使用单独的临时服务器，在支持 tmux 的环境中验证跨轮通信。

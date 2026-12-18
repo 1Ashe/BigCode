@@ -1,10 +1,9 @@
 import { existsSync, readdirSync, statSync, appendFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { Message, AssistantMessage, JsonObject } from "@earendil-works/pi-ai";
-import type { Config, Mode } from "./config.js";
-import type { Connection } from "./model.js";
-import { optional, readJson, save, atomic, slug, hash } from "./files.js";
+import type { Message } from "@earendil-works/pi-ai";
+import type { Config, Mode } from "@bigcode/core";
+import { optional, readJson, save, atomic, slug, hash } from "@bigcode/core";
 
 export interface Snapshot {
   session_id: string;
@@ -48,14 +47,7 @@ export function lookup(state: string, id: string): Snapshot {
     if (row?.message?.role || Array.isArray(row?.checkpoint)) {
       fallback.version = 3;
       fallback.message_count = row.checkpoint?.length ?? fallback.message_count + 1;
-    } else if (row?.type === "metadata" && row.payload) {
-      const p = row.payload;
-      for (const key of ["cwd", "model", "task_list_id"] as const)
-        if (typeof p[key] === "string") fallback[key] = p[key];
-      if (typeof p.permission_mode === "string") fallback.permission_mode = p.permission_mode;
-      if (Array.isArray(p.loaded_skills))
-        fallback.loaded_skills = p.loaded_skills.filter((v: unknown) => typeof v === "string");
-    } else if (["UserMessage", "AssistantMessage"].includes(row?.message_class)) fallback.message_count++;
+    }
   }
   return fallback;
 }
@@ -64,40 +56,17 @@ export function sessions(state: string) {
   return (existsSync(dir) ? readdirSync(dir) : [])
     .filter((x) => /^[\w-]+\.jsonl$/.test(x))
     .map((x) => lookup(state, x.slice(0, -6)))
+    .filter((snapshot) => snapshot.version === 3)
     .sort((a, b) => b.updated_at - a.updated_at);
 }
-interface LegacyBlock {
-  type: string;
-  text?: string;
-  content?: unknown;
-  name?: string;
-  id?: string;
-  input?: JsonObject;
-  tool_use_id?: string;
-  is_error?: boolean;
-  thinking?: string;
-  signature?: string;
-}
 interface Row {
-  uuid?: string;
-  compact_type?: string;
-  summary?: string;
-  covered_message_ids?: string[];
-  superseded_record_ids?: string[];
-  cleared_tool_use_ids?: string[];
   checkpoint?: Message[];
   message?: Message;
-  reset?: boolean;
-  message_class?: string;
-  content?: LegacyBlock[];
-  timestamp?: number;
 }
-export function replay(state: string, id: string, connection: Connection) {
+export function replay(state: string, id: string) {
   lookup(state, id);
   const messages: Message[] = [];
-  const names = new Map<string, string>();
   const rows = optional(log(state, id)).trimEnd().split("\n");
-  const parsed: Row[] = [];
   for (const [n, line] of rows.entries()) {
     if (!line.trim()) continue;
     let row: Row;
@@ -107,100 +76,10 @@ export function replay(state: string, id: string, connection: Connection) {
       if (n === rows.length - 1) break;
       throw Error("Invalid transcript line " + (n + 1));
     }
-    parsed.push(row);
-  }
-  // Python stores compaction as records referring back to original message UUIDs.
-  const records = parsed.filter((r) => r.message_class === "CompactRecordMessage");
-  const superseded = new Set(records.flatMap((r) => r.superseded_record_ids ?? []));
-  const hidden = new Set<string>(),
-    cleared = new Set<string>(),
-    summaries = new Map<string, string>();
-  for (const record of records) {
-    if (record.uuid && superseded.has(record.uuid)) continue;
-    if (record.compact_type === "time_micro") {
-      record.cleared_tool_use_ids?.forEach((id) => cleared.add(id));
-      continue;
-    }
-    const covered = new Set(record.covered_message_ids);
-    for (const id of covered) hidden.add(id);
-    const first = parsed.find((r) => r.uuid && covered.has(r.uuid));
-    if (first?.uuid && record.summary) summaries.set(first.uuid, record.summary);
-  }
-  for (const row of parsed) {
     if (row.checkpoint) {
       messages.length = 0;
       messages.push(...row.checkpoint);
-      continue;
-    }
-    const summary =
-      row.message_class === "ContextSummaryMessage" ? row.summary : row.uuid && summaries.get(row.uuid);
-    if (summary)
-      messages.push({
-        role: "user",
-        content: "[Earlier conversation summary]\n" + summary,
-        timestamp: (row.timestamp ?? 0) * 1000,
-      });
-    if (row.uuid && hidden.has(row.uuid)) continue;
-    if (row.reset) messages.length = 0;
-    if (row.message?.role) {
-      messages.push(row.message);
-      continue;
-    }
-    if (!Array.isArray(row.content)) continue;
-    const timestamp = (row.timestamp ?? 0) * 1000;
-    if (row.message_class === "UserMessage") {
-      for (const b of row.content) {
-        if (b.type === "text" && b.text) messages.push({ role: "user", content: b.text, timestamp });
-        if (b.type === "tool_result" && b.tool_use_id)
-          messages.push({
-            role: "toolResult",
-            toolCallId: b.tool_use_id,
-            toolName: names.get(b.tool_use_id) ?? "unknown",
-            isError: !!b.is_error,
-            content: [
-              {
-                type: "text",
-                text: cleared.has(b.tool_use_id)
-                  ? "[Archived result]"
-                  : typeof b.content === "string"
-                    ? b.content
-                    : JSON.stringify(b.content ?? ""),
-              },
-            ],
-            timestamp,
-          });
-      }
-    } else if (row.message_class === "AssistantMessage") {
-      const content: AssistantMessage["content"] = [];
-      for (const b of row.content) {
-        if (b.type === "text" && b.text) content.push({ type: "text", text: b.text });
-        if (b.type === "thinking" && b.thinking)
-          content.push({ type: "thinking", thinking: b.thinking, thinkingSignature: b.signature });
-        if (b.type === "tool_use" && b.id && b.name) {
-          names.set(b.id, b.name);
-          content.push({ type: "toolCall", id: b.id, name: b.name, arguments: b.input ?? {} });
-        }
-      }
-      const { api, provider, id: model } = connection.model;
-      if (content.length)
-        messages.push({
-          role: "assistant",
-          api,
-          provider,
-          model,
-          content,
-          timestamp,
-          stopReason: content.some((b) => b.type === "toolCall") ? "toolUse" : "stop",
-          usage: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-          },
-        });
-    }
+    } else if (row.message?.role) messages.push(row.message);
   }
   return completeMessages(messages);
 }
@@ -230,11 +109,10 @@ export class History {
     resume?: Snapshot,
     workerId?: string,
   ) {
-    this.id =
-      resume?.version === 3 ? resume.session_id : (workerId ?? "session_" + randomUUID().replaceAll("-", ""));
+    this.id = resume ? resume.session_id : (workerId ?? "session_" + randomUUID().replaceAll("-", ""));
     if (!/^[\w-]+$/.test(this.id)) throw Error("Invalid session");
     this.file = log(config.state, this.id);
-    this.resumed = resume?.version === 3;
+    this.resumed = !!resume;
   }
   private resumed = false;
   private prepareAppend() {

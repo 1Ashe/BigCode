@@ -4,7 +4,7 @@ import { get as https } from "node:https";
 import ipaddr from "ipaddr.js";
 import Turndown from "turndown";
 import { z } from "zod";
-import { matches, str, tool, type Policy } from "./tools.js";
+import { matches, str, tool, type Policy } from "@bigcode/core";
 
 export function publicAddress(address: string) {
   return ipaddr.process(address).range() === "unicast";

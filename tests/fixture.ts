@@ -2,8 +2,8 @@ import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, vi } from "vitest";
-import { loadConfig } from "../src/config.js";
-import { save } from "../src/files.js";
+import { loadConfig } from "@bigcode/core";
+import { save } from "@bigcode/core";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 

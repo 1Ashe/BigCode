@@ -1,11 +1,11 @@
 import { accessSync, constants, existsSync } from "node:fs";
 import { dirname } from "node:path";
-import { selectModel, type Config } from "./config.js";
-import { errorText } from "./files.js";
-import { Extensions } from "./extensions.js";
-import { Mcp } from "./mcp.js";
-import { connect } from "./model.js";
-import { hasSandbox } from "./process.js";
+import { selectModel, type Config } from "@bigcode/core";
+import { errorText } from "@bigcode/core";
+import { Extensions } from "@bigcode/runtime";
+import { Mcp } from "@bigcode/runtime";
+import { connect } from "@bigcode/core";
+import { hasSandbox } from "@bigcode/core";
 import { safe } from "./terminal.js";
 
 export async function doctor(config: Config, ref: string | undefined, probe: boolean, timeout: number) {

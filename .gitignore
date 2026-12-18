@@ -4,5 +4,3 @@ coverage/
 *.tsbuildinfo
 .bigcode/
 .env
-__pycache__/
-*.egg-info/

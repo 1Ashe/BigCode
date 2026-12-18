@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
-import type { Mode } from "./config.js";
+import type { Mode } from "@bigcode/core";
 import type { Worker } from "./team.js";
 import { Tasks } from "./tasks.js";
 

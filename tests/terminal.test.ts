@@ -1,8 +1,8 @@
-import { editorArgs } from "../src/editor.js";
+import { editorArgs } from "../apps/cli/src/editor.js";
 import { expect, it } from "vitest";
 import { fixture } from "./fixture.js";
-import { complete, PromptHistory, safe } from "../src/terminal.js";
-import { atomic, read } from "../src/files.js";
+import { complete, PromptHistory, safe } from "../apps/cli/src/terminal.js";
+import { atomic, read } from "@bigcode/core";
 import { join } from "node:path";
 it("completes slash commands, arguments, and user skills", () => {
   const choices = (line: string) => complete(line, ["/plan [prompt]", "/permission [mode]"], ["repo-map"])[0];
@@ -11,7 +11,7 @@ it("completes slash commands, arguments, and user skills", () => {
   expect(choices("/skill info r")).toEqual(["/skill info repo-map"]);
   expect(choices("normal")).toEqual([]);
 });
-it("keeps legacy prompt_toolkit history and omits secret-looking inputs", () => {
+it("persists prompt history and omits secret-looking inputs", () => {
   const { config } = fixture();
   const path = join(config.state, "repl_history");
   atomic(path, "\n# 2025\n+older\n");

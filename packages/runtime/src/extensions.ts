@@ -4,11 +4,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import glob from "fast-glob";
 import { z } from "zod";
-import { hook, server, modes, type Config } from "./config.js";
-import { confined, read, readJson } from "./files.js";
-import { tool, str, sensitive, matches, result, type Policy, type Params, type Tool } from "./tools.js";
-import { runProcess, shellCommand } from "./process.js";
-import type { Connection } from "./model.js";
+import { hook, server, modes, type Config } from "@bigcode/core";
+import { confined, read, readJson } from "@bigcode/core";
+import { tool, str, sensitive, matches, result, type Policy, type Params, type Tool } from "@bigcode/core";
+import { runProcess, shellCommand } from "@bigcode/core";
+import type { Connection } from "@bigcode/core";
 
 const list = z.union([str, str.array()]).transform((x) => (typeof x === "string" ? x.split(/,\s*/) : x));
 const metadata = z.object({

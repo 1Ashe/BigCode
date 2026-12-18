@@ -1,7 +1,7 @@
 import { connect } from "node:net";
 import { createInterface } from "node:readline";
-import { loadConfig } from "./config.js";
-import { errorText } from "./files.js";
+import { loadConfig } from "@bigcode/core";
+import { errorText } from "@bigcode/core";
 import { Session } from "./session.js";
 import { Team } from "./team.js";
 import { Extensions } from "./extensions.js";

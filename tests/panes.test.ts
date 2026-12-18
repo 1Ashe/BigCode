@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { it, expect, vi } from "vitest";
 import { fixture, endpoint } from "./fixture.js";
-import { Session } from "../src/session.js";
-import { paneArgs } from "../src/pane.js";
+import { Session } from "@bigcode/runtime";
+import { paneArgs } from "@bigcode/runtime";
 import { join } from "node:path";
 
 it("passes only argv and a socket path to pane launchers", () => {

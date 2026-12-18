@@ -1,11 +1,11 @@
 import { it, expect } from "vitest";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
-import { Tasks } from "../src/tasks.js";
-import { read, save } from "../src/files.js";
+import { Tasks } from "@bigcode/runtime";
+import { read, save } from "@bigcode/core";
 import { fixture, endpoint } from "./fixture.js";
-import { Session } from "../src/session.js";
-import { Team } from "../src/team.js";
+import { Session } from "@bigcode/runtime";
+import { Team } from "@bigcode/runtime";
 function setup() {
   const { config } = fixture();
   return { a: new Tasks(config.state, "shared", "a"), b: new Tasks(config.state, "shared", "b") };
@@ -44,7 +44,7 @@ it("handles blockers, resolved tasks, busy agents and deletion", async () => {
   expect(a.list()[0].blocks).toEqual([]);
   expect(read(join(a.dir, ".highwatermark"))).toBe("3");
 });
-it("merges metadata, supports legacy title and assignee and explicit owner override", async () => {
+it("merges metadata, supports title and assignee aliases and explicit owner override", async () => {
   const { a } = setup();
   save(join(a.dir, "7.json"), { id: "7", title: "old", assignee: "b", metadata: { a: 1, b: 2 } });
   expect(a.list()[0]).toMatchObject({ subject: "old", owner: "b" });

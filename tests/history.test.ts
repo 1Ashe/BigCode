@@ -1,48 +1,11 @@
 import { expect, it } from "vitest";
 import { join } from "node:path";
 import { endpoint, fixture } from "./fixture.js";
-import { atomic, read, save } from "../src/files.js";
-import { Session } from "../src/session.js";
-import { replay } from "../src/history.js";
-import { textOf } from "../src/model.js";
+import { atomic, read, save } from "@bigcode/core";
+import { Session } from "@bigcode/runtime";
+import { replay } from "@bigcode/runtime";
+import { textOf } from "@bigcode/core";
 
-it("replays active legacy summaries and drops an interrupted tool chain", () => {
-  const { config } = fixture();
-  const path = join(config.state, "transcripts", "session_000007.jsonl");
-  const doc = [
-    { message_class: "UserMessage", uuid: "1", content: [{ type: "text", text: "original" }] },
-    {
-      message_class: "CompactRecordMessage",
-      uuid: "2",
-      compact_type: "collapse",
-      covered_message_ids: ["1"],
-      summary: "outdated",
-    },
-    {
-      message_class: "CompactRecordMessage",
-      uuid: "3",
-      compact_type: "auto",
-      covered_message_ids: ["1"],
-      superseded_record_ids: ["2"],
-      summary: "new summary",
-    },
-    { message_class: "UserMessage", uuid: "4", content: [{ type: "text", text: "continue" }] },
-    {
-      message_class: "AssistantMessage",
-      uuid: "5",
-      content: [{ type: "tool_use", id: "t", name: "Write", input: {} }],
-    },
-  ]
-    .map((row) => JSON.stringify(row))
-    .join("\n");
-  atomic(path, doc);
-  const s = new Session(config, { resume: "session_000007" });
-  expect(replay(config.state, s.id, s.connection).map(textOf)).toEqual([
-    "[Earlier conversation summary]\nnew summary",
-    "continue",
-  ]);
-  expect(read(path)).toBe(doc);
-});
 it("preserves an append-only history when compacting automatically", async () => {
   const api = await endpoint("openai", (r) =>
     JSON.stringify(r.body.messages).includes("Summarize earlier work") ? "summary" : "answer",
@@ -55,7 +18,7 @@ it("preserves an append-only history when compacting automatically", async () =>
     await s.turn("unique old prompt " + "x".repeat(15000));
     await s.turn("latest");
     expect(read(s.history.file)).toContain("unique old prompt");
-    const history = replay(config.state, s.id, s.connection).map(textOf);
+    const history = replay(config.state, s.id).map(textOf);
     expect(history[0]).toContain("summary");
     expect(history).toContain("latest");
     expect(history.at(-1)).toBe("answer");
@@ -127,23 +90,8 @@ it("resumes a torn TS log twice without hiding newer messages", async () => {
     expect(s.id).toBe("session_partial");
     await s.turn("next");
     await s.close();
-    expect(replay(config.state, s.id, s.connection).map(textOf)).toEqual(["hello", "next", "ok"]);
+    expect(replay(config.state, s.id).map(textOf)).toEqual(["hello", "next", "ok"]);
   } finally {
     api.close();
   }
-});
-it("copies a legacy plan without granting the legacy permission mode", () => {
-  const { config, dir } = fixture();
-  atomic(
-    join(config.state, "transcripts", "old.jsonl"),
-    JSON.stringify({ type: "metadata", payload: { permission_mode: "plan", task_list_id: "shared" } }),
-  );
-  const path = join(dir, ".bigcode", "plans", "old.md");
-  atomic(path, "planned changes");
-  const s = new Session(config, { resume: "old" });
-  expect(s.tasks.listId).toBe("shared");
-  expect(s.policy.mode).toBe("plan");
-  expect(s.planning.show()).toBe("planned changes");
-  atomic(s.policy.plan, "updated");
-  expect(read(path)).toBe("planned changes");
 });

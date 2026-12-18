@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { atomic, optional, readJson, save, slug, locked } from "./files.js";
-import { tool, str } from "./tools.js";
+import { atomic, optional, readJson, save, slug, locked } from "@bigcode/core";
+import { tool, str } from "@bigcode/core";
 
 const fields = z.object({
   subject: str.optional(),

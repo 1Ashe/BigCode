@@ -2,14 +2,11 @@
 import { Command, Option } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout, stderr } from "node:process";
-import { loadConfig, modes, type Mode } from "./config.js";
+import { loadConfig, modes, type Mode, errorText } from "@bigcode/core";
+import { sessions, memory, Session, type Event } from "@bigcode/runtime";
 import { doctor } from "./doctor.js";
 import { configureTls } from "./tls.js";
 import { openPlan } from "./editor.js";
-import { sessions } from "./history.js";
-import { memory } from "./context.js";
-import { errorText } from "./files.js";
-import { Session, type Event } from "./session.js";
 import { Terminal, StatusLine, safe } from "./terminal.js";
 
 const cli = new Command("bigcode")

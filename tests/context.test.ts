@@ -1,9 +1,9 @@
 import { it, expect, vi } from "vitest";
 import { fixture } from "./fixture.js";
-import { Session, type Event } from "../src/session.js";
+import { Session, type Event } from "@bigcode/runtime";
 import type { Message } from "@earendil-works/pi-ai";
-import { read } from "../src/files.js";
-import { textOf } from "../src/model.js";
+import { read } from "@bigcode/core";
+import { textOf } from "@bigcode/core";
 
 const user = (content: string): Message => ({ role: "user", content, timestamp: Date.now() });
 it("archives aggregate output, reuses artifacts, and leaves the transcript intact", async () => {

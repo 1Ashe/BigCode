@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, symlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { confined, canonical } from "./files.js";
-import { str, tool, type Policy } from "./tools.js";
+import { confined, canonical } from "@bigcode/core";
+import { str, tool, type Policy } from "@bigcode/core";
 
 export class Worktrees {
   active?: string;

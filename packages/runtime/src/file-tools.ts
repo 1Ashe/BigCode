@@ -2,11 +2,11 @@ import { existsSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, relative, join } from "node:path";
 import glob from "fast-glob";
 import { z } from "zod";
-import { atomic, canonical, hash, inside, locked } from "./files.js";
-import { str, result, tool, type Policy } from "./tools.js";
-import { runProcess, shellCommand } from "./process.js";
+import { atomic, canonical, hash, inside, locked } from "@bigcode/core";
+import { str, result, tool, type Policy } from "@bigcode/core";
+import { runProcess, shellCommand } from "@bigcode/core";
 
-import { readTextFile as file, search } from "./search.js";
+import { readTextFile as file, search } from "@bigcode/core";
 export function fileTools(p: Policy) {
   const snapshots = new Map<string, string>();
   // Serialize the read/compare/replace sequence across in-process and pane workers.

@@ -7,41 +7,16 @@ settings:
 importers:
 
   .:
-    dependencies:
-      '@earendil-works/pi-agent-core':
-        specifier: 1.10.0
-        version: 1.10.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)
+    devDependencies:
+      '@bigcode/core':
+        specifier: workspace:*
+        version: link:packages/core
+      '@bigcode/runtime':
+        specifier: workspace:*
+        version: link:packages/runtime
       '@earendil-works/pi-ai':
         specifier: 1.10.0
         version: 1.10.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)
-      '@modelcontextprotocol/sdk':
-        specifier: ^1.32.2
-        version: 1.32.2(zod@4.6.7)
-      commander:
-        specifier: ^14.0.3
-        version: 14.0.3
-      fast-glob:
-        specifier: ^3.3.3
-        version: 3.3.3
-      ipaddr.js:
-        specifier: ^2.5.0
-        version: 2.5.0
-      picomatch:
-        specifier: ^4.0.7
-        version: 4.0.7
-      proper-lockfile:
-        specifier: ^4.1.2
-        version: 4.1.2
-      turndown:
-        specifier: ^7.2.5
-        version: 7.2.5
-      yaml:
-        specifier: ^2.9.1
-        version: 2.9.1
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
@@ -66,6 +41,69 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  apps/cli:
+    dependencies:
+      '@bigcode/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@bigcode/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      commander:
+        specifier: ^14.0.3
+        version: 14.0.3
+
+  packages/core:
+    dependencies:
+      '@earendil-works/pi-agent-core':
+        specifier: 1.10.0
+        version: 1.10.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)
+      '@earendil-works/pi-ai':
+        specifier: 1.10.0
+        version: 1.10.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)
+      picomatch:
+        specifier: ^4.0.7
+        version: 4.0.7
+      proper-lockfile:
+        specifier: ^4.1.2
+        version: 4.1.2
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/runtime:
+    dependencies:
+      '@bigcode/core':
+        specifier: workspace:*
+        version: link:../core
+      '@earendil-works/pi-agent-core':
+        specifier: 1.10.0
+        version: 1.10.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)
+      '@earendil-works/pi-ai':
+        specifier: 1.10.0
+        version: 1.10.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.2
+        version: 1.32.2(zod@4.6.7)
+      fast-glob:
+        specifier: ^3.3.3
+        version: 3.3.3
+      ipaddr.js:
+        specifier: ^2.5.0
+        version: 2.5.0
+      proper-lockfile:
+        specifier: ^4.1.2
+        version: 4.1.2
+      turndown:
+        specifier: ^7.2.5
+        version: 7.2.5
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
 packages:
 
@@ -1517,7 +1555,7 @@ snapshots:
       '@aws-sdk/types': 3.975.2
       '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
-      '@smithy/node-http-handler': 4.12.1
+      '@smithy/node-http-handler': 4.14.2
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 

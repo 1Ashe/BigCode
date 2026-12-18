@@ -2,9 +2,9 @@ import { mkdirSync } from "node:fs";
 import lockfile from "proper-lockfile";
 import { Agent, runToolCall, type AgentEvent } from "@earendil-works/pi-agent-core";
 import { z } from "zod";
-import { type Config, type Mode, selectModel } from "./config.js";
+import { type Config, type Mode, selectModel } from "@bigcode/core";
 import { History, replay, lookup, completeMessages } from "./history.js";
-import { connect, textOf } from "./model.js";
+import { connect, textOf } from "@bigcode/core";
 import { Context, Planning, extract } from "./context.js";
 import { Extensions, Hooks, type Document } from "./extensions.js";
 import { Supervisor, type Team } from "./team.js";
@@ -12,12 +12,12 @@ import { PaneWorker } from "./pane.js";
 import { Tasks } from "./tasks.js";
 import { Worktrees } from "./worktree.js";
 import { Mcp } from "./mcp.js";
-import { shellCommand } from "./process.js";
+import { shellCommand } from "@bigcode/core";
 import { fileTools } from "./file-tools.js";
 import { webTools } from "./web.js";
-import { Policy, tool, str, type Tool, type Params, type Ask } from "./tools.js";
-import { dirname, join } from "node:path";
-import { errorText, atomic, canonical, optional } from "./files.js";
+import { Policy, tool, str, type Tool, type Params, type Ask } from "@bigcode/core";
+import { dirname } from "node:path";
+import { errorText } from "@bigcode/core";
 
 export interface Event extends Params {
   event_type: string;
@@ -79,6 +79,7 @@ export class Session {
     readonly opts: Options = {},
   ) {
     const snapshot = opts.resume ? lookup(config.state, opts.resume) : undefined;
+    if (snapshot && snapshot.version !== 3) throw Error("Unsupported session version; expected 3");
     const model = selectModel(config, opts.model ?? snapshot?.model ?? config.defaultModel);
     this.ref = model.ref;
     this.connection = connect(model);
@@ -106,13 +107,6 @@ export class Session {
     this.planning = new Planning(this.policy);
     if (snapshot?.permission_mode === "plan" || snapshot?.plan_state?.active) {
       this.planning.enter();
-      if (snapshot.version !== 3) {
-        const prior = join(dirname(this.policy.plan), snapshot.session_id + ".md");
-        if (canonical(prior) === prior && canonical(this.policy.plan) === this.policy.plan) {
-          const text = optional(prior);
-          if (text) atomic(this.policy.plan, text);
-        }
-      }
     } else this.planning.approved = snapshot?.plan_state?.approved_plan;
     this.supervisor = new Supervisor(
       this.policy,
@@ -194,7 +188,7 @@ export class Session {
       opts.team,
       opts.member,
     );
-    if (snapshot?.version === 3 && snapshot.team_name && snapshot.team_role === "lead") {
+    if (snapshot?.team_name && snapshot.team_role === "lead") {
       this.supervisor.restore(snapshot.team_name, snapshot.original_task_list_id ?? this.id);
     }
     this.context = new Context(
@@ -239,12 +233,11 @@ export class Session {
         },
       ),
     ];
-    const messages = opts.resume ? replay(config.state, opts.resume, this.connection) : [];
+    const messages = opts.resume ? replay(config.state, opts.resume) : [];
     if (snapshot && snapshot.updated_at > 0 && Date.now() / 1000 - snapshot.updated_at > 86400)
       this.supervisor.notices.push(
         "Resuming after more than 24 hours. Re-read workspace files before relying on previous contents.",
       );
-    if (snapshot && snapshot.version !== 3) this.history.replace(messages);
     this.agent = new Agent({
       sessionId: this.id,
       toolExecution: "sequential",

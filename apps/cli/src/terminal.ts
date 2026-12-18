@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { stdin, stderr } from "node:process";
 import type { Key } from "node:readline";
-import { optional } from "./files.js";
-import { modes } from "./config.js";
-import type { Event, Session } from "./session.js";
+import { optional } from "@bigcode/core";
+import { modes } from "@bigcode/core";
+import type { Event, Session } from "@bigcode/runtime";
 
 export const safe = (s: string) => s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
 export function complete(line: string, commands: string[], skills: string[]): [string[], string] {

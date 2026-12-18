@@ -1,7 +1,7 @@
 import { dirname, join, resolve } from "node:path";
 import { existsSync, statSync } from "node:fs";
-import { canonical, inside, read } from "./files.js";
-import type { Policy } from "./tools.js";
+import { canonical, inside, read } from "@bigcode/core";
+import type { Policy } from "@bigcode/core";
 
 // Share one budget across the include graph. A nested file never changes its
 // original trust boundary, even when it is inside another Git checkout.

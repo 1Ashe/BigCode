@@ -1,0 +1,25 @@
+{
+  "name": "bigcode",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "BigCode terminal coding agent powered by Pi",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "bin": {
+    "bigcode": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc --build tsconfig.json",
+    "prepack": "pnpm build"
+  },
+  "dependencies": {
+    "@bigcode/core": "workspace:*",
+    "@bigcode/runtime": "workspace:*",
+    "commander": "^14.0.3"
+  }
+}

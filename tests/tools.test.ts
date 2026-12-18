@@ -1,16 +1,16 @@
-import { search } from "../src/search.js";
+import { search } from "@bigcode/core";
 import { it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixture, endpoint } from "./fixture.js";
-import { Session } from "../src/session.js";
-import { atomic, save } from "../src/files.js";
-import { publicAddress } from "../src/web.js";
-import { type Ask } from "../src/tools.js";
-import { shellCommand } from "../src/process.js";
-import { loadConfig } from "../src/config.js";
-import { memory } from "../src/context.js";
+import { Session } from "@bigcode/runtime";
+import { atomic, save } from "@bigcode/core";
+import { publicAddress } from "@bigcode/runtime";
+import { type Ask } from "@bigcode/core";
+import { shellCommand } from "@bigcode/core";
+import { loadConfig } from "@bigcode/core";
+import { memory } from "@bigcode/runtime";
 
 function setup(settings: object = {}, ask?: Ask) {
   const f = fixture(undefined, undefined, settings);

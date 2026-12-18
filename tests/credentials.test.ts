@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { it, expect, vi } from "vitest";
-import { save } from "../src/files.js";
-import { loadConfig, selectModel } from "../src/config.js";
-import { connect } from "../src/model.js";
+import { save } from "@bigcode/core";
+import { loadConfig, selectModel } from "@bigcode/core";
+import { connect } from "@bigcode/core";
 import { fixture } from "./fixture.js";
 
 const lookup = vi.hoisted(() => vi.fn(() => ({ status: 0, stdout: "fixture-account-key" })));
