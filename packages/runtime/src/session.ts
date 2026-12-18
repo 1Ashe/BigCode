@@ -18,6 +18,16 @@ import { webTools } from "./web.js";
 import { Policy, tool, str, type Tool, type Params, type Ask } from "@bigcode/core";
 import { dirname } from "node:path";
 import { errorText } from "@bigcode/core";
+import {
+  contextBreakdown,
+  computeMetrics,
+  redactTelemetry,
+  outputPreview,
+  type ThinkingLevel,
+  type TokenUsage,
+  type Metrics,
+  type ContextSnapshot,
+} from "./telemetry.js";
 
 export interface Event extends Params {
   event_type: string;
@@ -25,9 +35,10 @@ export interface Event extends Params {
   schema_version: 1;
   timestamp: number;
 }
-interface Options {
+export interface Options {
   workerId?: string;
   model?: string;
+  thinkingLevel?: ThinkingLevel;
   resume?: string;
   ask?: Ask;
   output?: (event: Event) => void;
@@ -62,6 +73,15 @@ export class Session {
   private base: Tool[];
   private selected = new Set<string>();
   readonly usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
+  private turnUsage: TokenUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
+  private metrics?: Metrics;
+  private requestContext: ContextSnapshot | null = null;
+  private requestCount = 0;
+  private turnStarted = 0;
+  private requestStarted = 0;
+  private firstDelta?: number;
+  private toolStarted = new Map<string, number>();
+  private thinkingStarted = new Map<string, number>();
   private recentMessages: Agent["state"]["messages"] = [];
   private steps = 0;
   private unknown = 0;
@@ -83,6 +103,11 @@ export class Session {
     const model = selectModel(config, opts.model ?? snapshot?.model ?? config.defaultModel);
     this.ref = model.ref;
     this.connection = connect(model);
+    const thinkingLevel =
+      opts.thinkingLevel ??
+      (snapshot?.model === this.ref ? snapshot.thinking_level : undefined) ??
+      this.connection.thinkingLevel;
+    this.metrics = snapshot?.metrics;
     this.history = new History(config, snapshot, opts.workerId);
     this.id = this.history.id;
     this.policy = new Policy(config, this.id, opts.ask, this.emit);
@@ -246,7 +271,7 @@ export class Session {
         model: this.connection.model,
         tools: this.tools,
         messages,
-        thinkingLevel: this.connection.thinking ? "medium" : "off",
+        thinkingLevel,
       },
       prepareRequest: async ({ context }, signal) => {
         const { messages } = context;
@@ -260,6 +285,15 @@ export class Session {
           signal,
         );
         if (prepared.changed) this.replace(prepared.messages);
+        this.requestContext = contextBreakdown(
+          prepared.messages,
+          this.tools,
+          this.connection.model.contextWindow,
+        );
+        this.emit("context", { context: this.requestContext });
+        this.requestStarted = performance.now();
+        this.firstDelta = undefined;
+        this.requestCount++;
         this.emit("status", { status: "model_request_started", metadata: { step: this.steps } });
         return { context: { messages: prepared.messages, tools: this.tools } };
       },
@@ -366,7 +400,8 @@ export class Session {
       ? "Deferred tools. Call Tool_Search with select:name to load schemas.\n" + names.join(", ")
       : "";
   }
-  async start() {
+  async start(signal?: AbortSignal) {
+    signal?.throwIfAborted();
     this.connection.key();
     if (!this.unlock) {
       mkdirSync(dirname(this.history.file), { recursive: true });
@@ -377,13 +412,17 @@ export class Session {
           throw e;
         });
     }
+    signal?.throwIfAborted();
     await this.supervisor.start();
-    await this.hooks.fire("startup");
-    await this.discover();
-    await this.hooks.fire("session_start");
+    signal?.throwIfAborted();
+    await this.hooks.fire("startup", "", {}, "", signal);
+    signal?.throwIfAborted();
+    await this.discover(signal);
+    signal?.throwIfAborted();
+    await this.hooks.fire("session_start", "", {}, "", signal);
   }
-  async discover() {
-    await this.mcp.discover();
+  async discover(signal?: AbortSignal) {
+    await this.mcp.discover(undefined, signal);
     this.agent.state.tools = this.tools;
     for (const error of this.mcp.errors) this.emit("status", { status: "mcp_error", metadata: { error } });
   }
@@ -399,16 +438,60 @@ export class Session {
               metadata: { tool_use_id: call.id, tool_name: call.name },
             });
         }
-        if (part.type === "text_delta") this.emit("stream", { text: part.delta });
+        if (part.type === "text_delta" || part.type === "thinking_delta")
+          this.firstDelta ??= performance.now();
+        if (part.type === "text_delta")
+          this.emit("stream", { text: part.delta, response_id: String(this.steps) });
+        if (
+          part.type === "thinking_start" ||
+          part.type === "thinking_delta" ||
+          part.type === "thinking_end"
+        ) {
+          const block = part.partial.content[part.contentIndex];
+          const thinkingId = this.steps + "/" + part.contentIndex;
+          if (part.type === "thinking_start") this.thinkingStarted.set(thinkingId, performance.now());
+          const thinkingStart = this.thinkingStarted.get(thinkingId);
+          if (block?.type === "thinking" && !block.redacted)
+            this.emit(part.type, {
+              id: this.steps + "/" + part.contentIndex,
+              thinking_id: this.steps + "/" + part.contentIndex,
+              step: this.steps,
+              contentIndex: part.contentIndex,
+              duration_ms:
+                part.type === "thinking_end" && thinkingStart !== undefined
+                  ? performance.now() - thinkingStart
+                  : undefined,
+              text:
+                part.type === "thinking_delta"
+                  ? part.delta
+                  : part.type === "thinking_end"
+                    ? part.content
+                    : "",
+            });
+          if (part.type === "thinking_end") this.thinkingStarted.delete(thinkingId);
+        }
         break;
       }
       case "message_end":
         this.history.append(e.message);
         if (e.message.role === "user" || e.message.role === "assistant") this.recentMessages.push(e.message);
         if (e.message.role === "assistant") {
+          this.emit("response_completed", { response_id: String(this.steps), text: textOf(e.message) });
           const usage = e.message.usage;
-          for (const key of Object.keys(this.usage) as (keyof typeof this.usage)[])
+          for (const key of Object.keys(this.usage) as (keyof typeof this.usage)[]) {
             this.usage[key] += usage[key] ?? 0;
+            this.turnUsage[key] += usage[key] ?? 0;
+          }
+          const now = performance.now();
+          this.metrics = computeMetrics({
+            usage: this.turnUsage,
+            requestUsage: usage,
+            generationMs: now - (this.firstDelta ?? this.requestStarted),
+            requestCount: this.requestCount,
+            durationMs: now - this.turnStarted,
+            context: this.requestContext,
+          });
+          this.emit("metrics", { metrics: this.metrics });
           this.emit("status", { status: "model_response_completed", metadata: { step: this.steps, usage } });
           this.last = textOf(e.message) || this.last;
           this.providerStop = e.message.stopReason;
@@ -416,30 +499,41 @@ export class Session {
         }
         break;
       case "tool_execution_start":
-        this.emit("tool_started", { tool_use_id: e.toolCallId, tool_name: e.toolName });
+        this.toolStarted.set(e.toolCallId, performance.now());
+        this.emit("tool_started", {
+          tool_use_id: e.toolCallId,
+          tool_name: e.toolName,
+          args: redactTelemetry(e.args),
+        });
         break;
       case "tool_execution_update":
         this.emit("tool_progress", {
           tool_use_id: e.toolCallId,
           tool_name: e.toolName,
-          progress: e.partialResult.content,
+          progress: redactTelemetry(e.partialResult.content),
         });
         break;
-      case "tool_execution_end":
+      case "tool_execution_end": {
         this.toolCount++;
+        const started = this.toolStarted.get(e.toolCallId);
+        this.toolStarted.delete(e.toolCallId);
         this.emit("tool_completed", {
           tool_use_id: e.toolCallId,
           tool_name: e.toolName,
           is_error: e.isError,
-          duration_ms: e.durationMs ?? 0,
+          duration_ms: e.durationMs ?? (started === undefined ? 0 : Math.max(0, performance.now() - started)),
+          ...outputPreview(e.result),
         });
         break;
+      }
     }
   }
   private save() {
     this.history.save({
       cwd: this.policy.cwd,
       model: this.ref,
+      thinking_level: this.agent.state.thinkingLevel,
+      metrics: this.metrics,
       permission_mode: this.policy.mode,
       task_list_id: this.tasks.listId,
       team_role: this.supervisor.team ? (this.opts.member ? "teammate" : "lead") : undefined,
@@ -455,6 +549,9 @@ export class Session {
       loaded_skills: [...this.ext.active],
       message_count: this.agent.state.messages.filter((m) => m.role !== "system").length,
     });
+  }
+  private finishMetrics() {
+    if (this.metrics) this.metrics = { ...this.metrics, durationMs: performance.now() - this.turnStarted };
   }
   private replace(messages: Agent["state"]["messages"]) {
     this.history.replace(messages);
@@ -513,6 +610,13 @@ export class Session {
     this.memoryController?.abort();
   }
   async turn(prompt: string) {
+    this.turnStarted = performance.now();
+    this.turnUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
+    this.requestCount = 0;
+    this.requestContext = null;
+    this.metrics = undefined;
+    this.toolStarted.clear();
+    this.thinkingStarted.clear();
     this.steps = this.unknown = this.toolCount = 0;
     this.stop = "end_turn";
     this.planning.end = false;
@@ -550,11 +654,16 @@ export class Session {
           status: "turn_completed",
           metadata: { stop_reason: this.stop, provider_stop_reason: this.providerStop },
         });
+      this.finishMetrics();
       this.emit("turn_completed", {
         assistant_text: this.last,
         stop_reason: this.stop,
         tool_result_count: this.toolCount,
-        metadata: { provider_stop_reason: this.providerStop, usage: { ...this.usage } },
+        metadata: {
+          provider_stop_reason: this.providerStop,
+          usage: { ...this.usage },
+          metrics: this.metrics,
+        },
       });
       if (
         !this.opts.child &&

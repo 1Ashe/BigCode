@@ -1,0 +1,107 @@
+.message-process {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0 0 14px;
+}
+.message-timeline-text {
+  margin: 10px 0 16px;
+}
+.message-timeline-text:last-child {
+  margin-bottom: 0;
+}
+.message-process-entry {
+  color: #727b8b;
+  font-size: 12px;
+}
+.message-process-entry > summary {
+  display: flex;
+  min-height: 31px;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 3px 5px;
+}
+.message-process-entry > summary::-webkit-details-marker {
+  display: none;
+}
+.message-process-entry > summary:hover {
+  background: #f0f1f6;
+}
+.message-process-entry > summary > span {
+  color: #586273;
+}
+.message-process-entry > summary small,
+.message-process-entry > summary time {
+  font-size: 11px;
+  color: #9299a6;
+}
+.message-process-entry.error > summary small {
+  color: #b34e60;
+}
+.message-process-entry[open] > summary .process-chevron {
+  transform: rotate(90deg);
+}
+.message-process-detail {
+  margin: 6px 0 9px 25px;
+  padding: 10px 14px;
+  border-left: 2px solid #e4dfef;
+  background: #f6f7fa;
+  border-radius: 0 7px 7px 0;
+}
+.message-process-detail > strong {
+  display: block;
+  color: #687386;
+  font-size: 11px;
+  font-weight: 500;
+  margin-bottom: 7px;
+}
+.message-process-detail pre {
+  max-height: 280px;
+  overflow: auto;
+  margin: 0 0 10px;
+  color: #5b6575;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.process-thinking-text {
+  white-space: pre-wrap;
+  line-height: 1.8;
+  color: #697385;
+}
+.message-process-detail p {
+  margin: 0;
+  color: #8992a1;
+}
+.message-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 11px;
+  color: #9199a7;
+  font-size: 11px;
+}
+.message-footer > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #8992a1;
+  background: transparent;
+  border: 0;
+  padding: 3px 0;
+  cursor: pointer;
+  font-size: 11px;
+}
+.message-footer > button:hover {
+  color: #6252ca;
+}
+.message-footer > time {
+  color: #9aa1ac;
+}
+.user-message .message-footer {
+  justify-content: flex-end;
+}

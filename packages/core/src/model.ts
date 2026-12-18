@@ -2,12 +2,25 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
-import { normalizeContext, type Model, type Message } from "@earendil-works/pi-ai";
-import type { ModelConfig } from "./config.js";
+import { normalizeContext, type Model, type Message, type ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { ModelConfig, ProviderProtocol } from "./config.js";
+
+const adapters = {
+  anthropic: "anthropic-messages",
+  openai: "openai-completions",
+  "openai-responses": "openai-responses",
+} as const satisfies Record<ProviderProtocol, string>;
+
+// Anthropic's SDK appends /v1/messages; OpenAI's SDK expects the version in the base URL.
+export function providerBaseUrl(base: string, protocol: ProviderProtocol) {
+  const url = base.trim().replace(/\/+$/, "");
+  if (protocol === "anthropic") return url.replace(/\/v1(?:\/messages)?$/i, "");
+  return url.replace(/\/(?:chat\/completions|responses)$/i, "");
+}
 
 // Long-running Windows terminals may predate a change in the user's environment.
 // Keep the result scoped to this connection, away from tool subprocesses and logs.
-function userVariable(name: string): string | undefined {
+export function userVariable(name: string): string | undefined {
   const root = process.env.SystemRoot;
   if (process.platform !== "win32" || !root || !/^[A-Za-z_]\w*$/.test(name)) return;
   const shell = join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -37,13 +50,13 @@ export function connect({ ref, name, provider: p, entry: m, userKeyEnv }: ModelC
   let cachedUserKey: string | undefined;
   const open = p.protocol === "openai";
   const headers = { ...p.default_headers };
-  if (p.anthropic_version) headers["anthropic-version"] ??= p.anthropic_version;
-  const model: Model<"openai-completions" | "anthropic-messages"> = {
+  if (p.protocol === "anthropic" && p.anthropic_version) headers["anthropic-version"] ??= p.anthropic_version;
+  const model: Model<(typeof adapters)[ProviderProtocol]> = {
     id: m.id ?? m.model ?? ref.slice(ref.indexOf(":") + 1),
     name: ref,
     provider: name,
-    api: open ? "openai-completions" : "anthropic-messages",
-    baseUrl: p.base_url.replace(/\/+$/, ""),
+    api: adapters[p.protocol],
+    baseUrl: providerBaseUrl(p.base_url, p.protocol),
     input: m.capabilities.supports_images ? ["text", "image"] : ["text"],
     reasoning: !!(m.thinking || m.capabilities.supports_thinking),
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -60,6 +73,7 @@ export function connect({ ref, name, provider: p, entry: m, userKeyEnv }: ModelC
       : {}),
   };
   function key() {
+    if (p.api_key) return p.api_key;
     if (!p.api_key_env)
       return Object.keys(headers).some((k) => /^(authorization|x-api-key)$/i.test(k)) ? undefined : "local";
     let value = process.env[p.api_key_env];
@@ -69,6 +83,10 @@ export function connect({ ref, name, provider: p, entry: m, userKeyEnv }: ModelC
     if (!value) throw Error("Missing environment variable " + p.api_key_env);
     return value;
   }
+  const thinkingLevel: ModelThinkingLevel =
+    m.thinking === false
+      ? "off"
+      : (m.thinking_level ?? (m.thinking || m.capabilities.supports_thinking ? "medium" : "off"));
   const stream: StreamFn = async (_, context, options) => {
     const opts = {
       ...options,
@@ -78,6 +96,10 @@ export function connect({ ref, name, provider: p, entry: m, userKeyEnv }: ModelC
       maxTokens: options?.maxTokens ?? model.maxTokens,
       maxRetries: 0,
     };
+    if (p.protocol === "openai-responses") {
+      const api = await import("@earendil-works/pi-ai/api/openai-responses");
+      return api.streamSimple(model as Model<"openai-responses">, context, opts);
+    }
     if (open) {
       const api = await import("@earendil-works/pi-ai/api/openai-completions");
       return api.streamSimple(model as Model<"openai-completions">, context, opts);
@@ -103,6 +125,7 @@ export function connect({ ref, name, provider: p, entry: m, userKeyEnv }: ModelC
     complete,
     key,
     thinking: m.thinking,
+    thinkingLevel,
     tools: m.capabilities.supports_tools !== false,
   };
 }

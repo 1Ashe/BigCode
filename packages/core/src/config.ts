@@ -8,6 +8,7 @@ export const modes = ["default", "acceptEdits", "plan", "dontAsk", "auto", "bypa
 export type Mode = (typeof modes)[number];
 const strings = z.array(z.string()).default([]);
 const headers = z.record(z.string(), z.string());
+const thinkingLevels = z.array(z.enum(["minimal", "low", "medium", "high", "xhigh", "max"])).default([]);
 const model = z.object({
   provider: z.string().optional(),
   id: z.string().optional(),
@@ -16,12 +17,18 @@ const model = z.object({
   max_output_tokens: z.number().int().positive().optional(),
   context_window: z.number().int().positive().default(128000),
   temperature: z.number().optional(),
+  auto_config: z.boolean().optional(),
   thinking: z.boolean().optional(),
+  thinking_level: z.enum(["minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
+  thinking_levels: thinkingLevels,
   capabilities: z.record(z.string(), z.boolean()).default({}),
 });
+export const providerProtocols = ["anthropic", "openai", "openai-responses"] as const;
+export type ProviderProtocol = (typeof providerProtocols)[number];
 const provider = z.object({
   base_url: z.url({ protocol: /^https?$/ }),
-  protocol: z.enum(["anthropic", "openai"]).default("anthropic"),
+  protocol: z.enum(providerProtocols).default("anthropic"),
+  api_key: z.string().optional(),
   api_key_env: z
     .string()
     .regex(/^[a-zA-Z_]\w*$/)
@@ -36,6 +43,9 @@ const registry = z.object({
   default_model: z.string().optional(),
   defaults: z.object({ model: z.string().optional() }).optional(),
 });
+export function parseModelRegistry(value: unknown) {
+  return registry.parse(value);
+}
 const rules = z
   .array(
     z.union([
@@ -224,7 +234,7 @@ export function loadConfig(dir: string, home = process.env.BIGCODE_HOME || join(
   const state = join(
     home,
     "projects",
-    slug(basename(repo), "project").slice(0, 80) + "-" + hash(repo).slice(0, 16),
+    slug(basename(cwd), "project").slice(0, 80) + "-" + hash(cwd).slice(0, 16),
   );
   const workspace = settings.workspace_roots.map((s) =>
     realpathSync.native(resolve(cwd, s.replace(/^~(?=[\\/]|$)/, homedir()))),

@@ -8,5 +8,6 @@ export * from "./pane.js";
 export * from "./session.js";
 export * from "./tasks.js";
 export * from "./team.js";
+export * from "./telemetry.js";
 export * from "./web.js";
 export * from "./worktree.js";

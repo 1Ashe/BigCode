@@ -1,4 +1,9 @@
 {
   "files": [],
-  "references": [{ "path": "packages/core" }, { "path": "packages/runtime" }, { "path": "apps/cli" }]
+  "references": [
+    { "path": "packages/core" },
+    { "path": "packages/runtime" },
+    { "path": "apps/cli" },
+    { "path": "apps/web/tsconfig.server.json" }
+  ]
 }

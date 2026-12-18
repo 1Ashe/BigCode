@@ -15,17 +15,20 @@ export class Mcp {
   resources: { server: string; name: string; uri: string }[] = [];
   prompts: { server: string; name: string }[] = [];
   constructor(readonly ext: Extensions) {}
-  async discover(limit?: number) {
+  async discover(limit?: number, parentSignal?: AbortSignal) {
     await this.close();
+    parentSignal?.throwIfAborted();
     this.errors = [];
     if (!this.ext.config.mcpEnabled) return;
     await Promise.all(
       Object.entries(this.ext.servers).map(async ([name, s]) => {
         if (!s.enabled) return;
         const client = new Client({ name: "bigcode", version: "0.2.0" });
+        let closeTransport: (() => Promise<void>) | undefined;
         try {
           const timeout = limit ?? Math.ceil((s.timeout ?? 10) * 1000);
-          const signal = AbortSignal.timeout(timeout);
+          const timeoutSignal = AbortSignal.timeout(timeout);
+          const signal = parentSignal ? AbortSignal.any([timeoutSignal, parentSignal]) : timeoutSignal;
           const options = { requestInit: { headers: s.headers } };
           const transport = s.command
             ? new StdioClientTransport({
@@ -39,6 +42,13 @@ export class Mcp {
               ? new SSEClientTransport(new URL(s.url!), options)
               : new StreamableHTTPClientTransport(new URL(s.url!), options);
           if (transport instanceof StdioClientTransport) transport.stderr?.on("data", () => {});
+          // Client.connect may start close() without awaiting it on initialization
+          // failure. Keep one shared completion promise so cleanup really waits
+          // for the child, rather than a second close seeing an empty process.
+          const originalClose = transport.close.bind(transport);
+          let closing: Promise<void> | undefined;
+          closeTransport = () => (closing ??= originalClose());
+          transport.close = closeTransport;
           await client.connect(transport, { timeout, signal });
           let cursor: string | undefined;
           const tools: Tool[] = [];
@@ -128,6 +138,7 @@ export class Mcp {
         } catch (e) {
           this.errors.push(name + " " + errorText(e));
           await client.close().catch(() => {});
+          await closeTransport?.().catch(() => {});
         }
       }),
     );

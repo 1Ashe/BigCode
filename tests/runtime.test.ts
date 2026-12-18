@@ -6,7 +6,7 @@ import { fixture, endpoint } from "./fixture.js";
 import { Session, type Event } from "@bigcode/runtime";
 import { sessions } from "@bigcode/runtime";
 
-it.each(["openai", "anthropic"])(
+it.each(["openai", "anthropic", "openai-responses"])(
   "Pi %s streams real tool results and restores a session",
   async (protocol) => {
     const api = await endpoint(protocol, (_, n) =>
@@ -21,11 +21,27 @@ it.each(["openai", "anthropic"])(
       expect(await s.turn("read")).toBe("答复");
       await s.close();
       expect(api.requests).toHaveLength(2);
-      expect(api.requests[0].url).toContain(protocol === "openai" ? "/chat/completions" : "/v1/messages");
+      const path =
+        protocol === "openai"
+          ? "/chat/completions"
+          : protocol === "anthropic"
+            ? "/v1/messages"
+            : "/responses";
+      expect(api.requests[0].url.split("?")[0]).toBe(path);
+      if (protocol === "openai") expect(api.requests[0].body.stream_options?.include_usage).toBe(true);
+      if (protocol !== "anthropic") {
+        expect(events.find((e) => e.event_type === "metrics")?.metrics).toMatchObject({
+          tps: expect.any(Number),
+          cacheHitRate: 0.8,
+          usage: { input: 20, output: 20, cacheRead: 80 },
+        });
+      }
       expect(
         api.requests[0].body.tools?.map((t) => (protocol === "openai" ? t.function?.name : t.name)),
       ).toContain("Read");
-      expect(JSON.stringify(api.requests[1].body.messages)).toContain("file contents");
+      expect(JSON.stringify(api.requests[1].body.messages ?? api.requests[1].body.input)).toContain(
+        "file contents",
+      );
       expect(events.find((e) => e.event_type === "tool_completed")).toMatchObject({ is_error: false });
       expect(events.filter((e) => e.event_type === "status").map((e) => e.status)).toEqual(
         expect.arrayContaining([

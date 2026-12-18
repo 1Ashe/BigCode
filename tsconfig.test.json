@@ -7,5 +7,5 @@
     "declaration": false,
     "declarationMap": false
   },
-  "include": ["tests/**/*.ts", "vitest.config.ts"]
+  "include": ["tests/**/*.ts", "apps/web/server/**/*.test.ts", "vitest.config.ts"]
 }

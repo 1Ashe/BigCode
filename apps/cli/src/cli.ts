@@ -2,10 +2,9 @@
 import { Command, Option } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout, stderr } from "node:process";
-import { loadConfig, modes, type Mode, errorText } from "@bigcode/core";
+import { configureNetwork, loadConfig, modes, type Mode, errorText } from "@bigcode/core";
 import { sessions, memory, Session, type Event } from "@bigcode/runtime";
 import { doctor } from "./doctor.js";
-import { configureTls } from "./tls.js";
 import { openPlan } from "./editor.js";
 import { Terminal, StatusLine, safe } from "./terminal.js";
 
@@ -198,7 +197,7 @@ async function slash(s: Session, line: string) {
 async function main() {
   if (!["repl", "run", "resume", "doctor"].includes(command)) throw Error("Unknown command " + command);
   if (json && command !== "run") throw Error("--event-stream requires run");
-  configureTls();
+  configureNetwork();
   const config = loadConfig(opts.cwd);
   if (command === "doctor") return doctor(config, opts.model, opts.probe, opts.timeout);
   if (command === "resume" && !arg) {

@@ -4,11 +4,14 @@ import { randomUUID } from "node:crypto";
 import type { Message } from "@earendil-works/pi-ai";
 import type { Config, Mode } from "@bigcode/core";
 import { optional, readJson, save, atomic, slug, hash } from "@bigcode/core";
+import type { Metrics, ThinkingLevel } from "./telemetry.js";
 
 export interface Snapshot {
   session_id: string;
   cwd: string;
   model?: string;
+  thinking_level?: ThinkingLevel;
+  metrics?: Metrics;
   updated_at: number;
   message_count: number;
   task_list_id?: string;
@@ -82,6 +85,25 @@ export function replay(state: string, id: string) {
     } else if (row.message?.role) messages.push(row.message);
   }
   return completeMessages(messages);
+}
+
+/** Full append-only conversation for display, not a safe model replay context. */
+export function displayHistory(state: string, id: string): Message[] {
+  lookup(state, id);
+  const messages: Message[] = [];
+  const rows = optional(log(state, id)).trimEnd().split("\n");
+  for (const [index, line] of rows.entries()) {
+    if (!line.trim()) continue;
+    let row: Row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      if (index === rows.length - 1) break;
+      throw Error("Invalid transcript line " + (index + 1));
+    }
+    if (row.message?.role) messages.push(row.message);
+  }
+  return messages;
 }
 export function completeMessages(messages: Message[]): Message[] {
   const pending = new Set<string>();
